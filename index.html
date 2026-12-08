@@ -8116,7 +8116,7 @@ function startExtraPoll(){
 }
 /* ============================= v5: notifications (mandatory permission + targeted server notifications + web push) ============================= */
 // المفتاح العام لـ Web Push (VAPID). لو فاضي: الإشعارات بتشتغل والتطبيق مفتوح بس.
-const VAPID_PUBLIC_KEY = ''; // <-- ضع VAPID public key الجديد (اختياري للإشعارات)
+const VAPID_PUBLIC_KEY = 'BAYG18TADjRfdWIgfCOFa73EJpnjdvgHBNA7bldHYQO71cRg4FRN0Syn8x41qn5IG5RF7cOs1ZKad_V82klnDck'; // <-- ضع VAPID public key الجديد (اختياري للإشعارات)
 const _pendingNtf = (()=>{ try{ return new URLSearchParams(location.search).get('ntf'); }catch(e){ return null; } })();
 const _pendingTab = (()=>{ try{ return new URLSearchParams(location.search).get('tab'); }catch(e){ return null; } })();
 Object.assign(S,{ notifSeen:new Set(), pushActive:false, pushEndpoint:null, notifSkipUnsupported:false });

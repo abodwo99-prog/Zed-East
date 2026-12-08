@@ -1,0 +1,20 @@
+-- =====================================================================
+-- Zed East — Webhook الإشعارات (Push) — قالب
+-- مولّد آليًا من تصدير مشروع Zed West. شغّله في Supabase → SQL Editor.
+-- =====================================================================
+
+-- الأسهل: من Dashboard → Database → Webhooks → Create a new hook:
+--   Name: push_on_notification — Table: notifications — Events: Insert
+--   Type: Supabase Edge Functions — Function: send-push   (الـ Dashboard بيحط الـ Authorization تلقائيًا)
+-- أو بـ SQL (تحت) لو تحب.
+--
+-- ⚠️ ما تشغّلش الملف ده إلا بعد ما:
+--   1) تنشر الـ Edge Function اسمها send-push على المشروع الجديد.
+--   2) تبدّل YOUR-PROJECT-REF و YOUR-SERVICE-ROLE-KEY بقيم المشروع الجديد (Settings → API).
+-- المشروع القديم كان بيبعت كل صف جديد في notifications للـ function دي.
+-- (ممكن بدل SQL تعمله من Dashboard → Database → Webhooks → Create: Table notifications / Insert / Edge Function send-push.)
+--
+-- create trigger push_on_notification after insert on public.notifications
+--   for each row execute function supabase_functions.http_request(
+--     'https://YOUR-PROJECT-REF.supabase.co/functions/v1/send-push', 'POST',
+--     '{"Content-type":"application/json","Authorization":"Bearer YOUR-SERVICE-ROLE-KEY"}', '{}', '5000');

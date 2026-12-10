@@ -257,7 +257,8 @@ body{background:transparent !important;}
 .site-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;}
 .site-card{display:flex;flex-direction:column;align-items:center;gap:8px;padding:30px 20px;border-radius:20px;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.92);box-shadow:0 20px 60px rgba(0,0,0,.35);cursor:pointer;font-family:inherit;transition:transform .15s,box-shadow .15s;}
 .site-card:hover{transform:translateY(-3px);box-shadow:0 26px 70px rgba(0,0,0,.45);}
-.site-ico{font-size:44px;line-height:1;}
+.site-ico{height:78px;display:flex;align-items:center;justify-content:center;}
+.site-ico img{max-height:78px;max-width:190px;object-fit:contain;}
 .site-t1{font-family:'Cairo';font-weight:900;font-size:21px;color:var(--ink);}
 .site-t2{font-size:12.5px;color:var(--text-dim);line-height:1.8;}
 body::before{content:'';position:fixed;inset:-40px;z-index:-1;background:url(bg.jpg) center/cover no-repeat,linear-gradient(160deg,#E5EFFB 0%,#F5F5F5 55%,#DDE8F6 100%);filter:blur(16px) saturate(1.05);opacity:.28;pointer-events:none;transition:opacity .5s,filter .5s;}
@@ -2308,8 +2309,8 @@ function renderLauncher(){
       <div style="font-family:'Cairo';font-weight:900;font-size:20px;color:#fff;margin:14px 0 4px;text-shadow:0 2px 12px rgba(0,0,0,.45);">ORA SOFT SERVICES</div>
       <div style="font-size:13px;color:#E4EEFB;margin-bottom:22px;text-shadow:0 1px 8px rgba(0,0,0,.45);">اختار القسم اللي هتشتغل عليه</div>
       <div class="site-grid">
-        ${card('res','🏘️','Residential','الوحدات السكنية — التسليمات والخدمة المدفوعة والموردين')}
-        ${card('zec','🏢','ZEC Operations','العمليات — التوزيع اليومي والمهام والمكافحة والواجهات')}
+        ${card('res',`<img src="${ASSET_ZED}" alt="ZED East">`,'Residential','الوحدات السكنية — التسليمات والخدمة المدفوعة والموردين')}
+        ${card('zec',`<img src="${ASSET_ZEC}" alt="ZED Sports Club">`,'ZEC Operations','العمليات — التوزيع اليومي والمهام والمكافحة والواجهات')}
       </div>
     </div></div>`;
 }
@@ -2318,7 +2319,7 @@ function renderAuthScreen(){
   return `<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;">
     <div style="max-width:390px;width:100%;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:20px;padding:28px 24px;box-shadow:0 20px 60px rgba(0,0,0,.35);">
       <div style="text-align:center;margin-bottom:20px;">
-        <div class="login-logos"><img src="${SITE==='zec'?ASSET_ZEC:ASSET_ZED}" alt="${SITE==='zec'?'ZED Sports Club':'ZED East'}"><span class="login-sep"></span><img class="ora" src="${ASSET_ORA}" alt="ORA"></div>
+        <div class="login-logos"><img src="${ASSET_ZED}" alt="ZED East"><span class="login-sep"></span><img class="ora" src="${ASSET_ORA}" alt="ORA"></div>
         <div style="font-family:'Cairo';font-weight:900;font-size:16px;color:var(--ink);margin-top:14px;">ORA SOFT SERVICES</div>
         <div style="font-size:12px;color:var(--text-dim);">${esc(SITES[SITE].name)}</div>
         <span class="opm-chip">OPM — Ora Property Management</span>
@@ -2354,7 +2355,7 @@ function renderTopbar(){
   return `<div class="topbar" style="position:relative;">
     <button id="menu-btn" class="tb-menu" title="القائمة">${menuIcon(20)}</button>
     <div class="brand">
-      ${SITE==='zec' ? `<img src="${ASSET_ZEC}" alt="ZED Sports Club" style="height:34px;background:#fff;border-radius:8px;padding:2px 8px;">` : `<img src="logo-light.png" alt="logo" style="height:34px;">`}
+      <img src="logo-light.png" alt="logo" style="height:34px;">
       <div class="brand-text"><div class="t1">ORA SOFT SERVICES</div><div class="t2">${esc(SITES[SITE].name)}</div></div>
     </div>
     <div class="tb-date" style="font-size:12px;color:#BCD6F4;">${ICON.clock(13)} ${fmtDate(S.today)}</div>

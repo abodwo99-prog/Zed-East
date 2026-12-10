@@ -1021,7 +1021,7 @@ function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;',
 const DB_COLS={
   paid_service_orders:'id,order_type,scheduled_date,scheduled_time,client_info,status,assigned_supervisor_id,opm_notes,created_by,assigned_by,created_at,updated_at,unit_code,postpone_reason,price,payment_status,approval_status,extra_reason,approved_by,approved_at,cancel_reason,has_pay_photo,csat_score,csat_q1,csat_q2,csat_q3,csat_q4,csat_q5,csat_q6,csat_avg,csat_comment,csat_by,csat_at',
   pest_control_requests:'id,unit_code,service_type,scheduled_date,scheduled_time,status,assigned_supervisor_id,notes,created_by,created_at,updated_at,price,payment_status,has_pay_photo',
-  supplier_invoices:'id,supplier_id,amount,discount,invoice_date,status,created_by,created_at,paid_at,phase,has_photo',
+  supplier_invoices:'id,supplier_id,amount,discount,invoice_date,status,created_by,created_at,paid_at,phase,has_photo,invoice_no',
   suppliers:'id,name,category,service_description,budget,created_by,created_at,has_contract',
   unit_notes:'id,delivery_unit_id,note,created_by,created_at,has_photo',
   facade_works:'id,date,location_id,description,status,completed_by,completed_at,created_by,created_at,has_photo'
@@ -3153,6 +3153,61 @@ function bindOrdXl(){
     go.disabled=false; go.textContent='📥 تحميل Excel';
   };
 }
+/* ============================= EOY ACCRUAL (فواتير الموردين غير المدفوعة → الحسابات) ============================= */
+const EOY_HEADS=['Sr.','Department','Vendor Name ','Project','Cost Center ','Invoice No.','Currency','PR No.','PO No.','Budget Line','Expense type\n(OPEX-CAPEX)','Description','Amount Before VAT','VAT if Any','Total'];
+function eoyRows(year){
+  const sup={}; (S.suppliers||[]).forEach(x=>sup[x.id]=x);
+  return (S.supplierInvoices||[]).filter(i=>i.status!=='paid' && String(i.invoice_date||'').slice(0,4)===String(year) && sup[i.supplier_id])
+    .sort((a,b)=>String(sup[a.supplier_id].name).localeCompare(String(sup[b.supplier_id].name),'en')||String(a.invoice_date).localeCompare(String(b.invoice_date))||String(a.phase||'').localeCompare(String(b.phase||'')))
+    .map(i=>{ const v=sup[i.supplier_id]; const net=Math.round((Number(i.amount||0)-Number(i.discount||0))*100)/100;
+      return { dept:'Soft Services', vendor:v.name, project:'Zed East'+((i.phase&&i.phase!=='عام')?' — '+i.phase:''), invNo:i.invoice_no||'', cur:'EGP',
+        desc:((v.service_description||'').trim()+' — فاتورة بتاريخ '+i.invoice_date).replace(/^ — /,'فاتورة بتاريخ '), amt:net }; });
+}
+function renderEoyAccrual(){
+  const m=S.modal; const n=eoyRows(m.year).length;
+  return modalWrap('EOY Accrual — فواتير غير مدفوعة (للحسابات)', `
+    <div class="form-row"><label>السنة</label><input type="number" id="eoy-year" value="${esc(m.year)}" min="2020" max="2100"></div>
+    <p style="font-size:12px;color:var(--text-dim);margin:0 0 10px;line-height:1.9;">بيسحب كل الفواتير اللي حالتها <b>معلّقة</b> أو <b>تم رفعها للحسابات</b> (يعني لسه ما اتدفعتش) وتاريخها في السنة دي، ويكتب بيانات الشيت: القسم، المورد، المشروع، رقم الفاتورة، العملة، الوصف، المبلغ. والباقي (Cost Center / PR / PO / Budget Line / OPEX-CAPEX / الضريبة) بيتسابوا فاضيين تكمّلهم.<br>المبلغ = قيمة الفاتورة بعد الخصم (لو فيه خصم).</p>
+    <p style="font-size:12.5px;margin:0 0 10px;">عدد الفواتير في السنة دي: <b id="eoy-n">${n}</b></p>
+    <button class="primary-btn" style="width:100%;justify-content:center;" id="eoy-go">📥 تحميل Excel</button>`);
+}
+async function eoyExport(year){
+  const list=eoyRows(year); if(!list.length) return { n:0 };
+  const data=list.map((r,i)=>[i+1,r.dept,r.vendor,r.project,'',r.invNo,r.cur,'','','','',r.desc,r.amt,null]);
+  const fname='EOY_Accrual_'+year+'_Zed_East.xlsx';
+  const EX=await loadExcelJS(); let blob; const last=1+data.length;
+  if(EX){
+    const wb=new EX.Workbook(); wb.creator='Zed East'; const ws=wb.addWorksheet('Sheet1',{ views:[{ state:'frozen', ySplit:1 }] });
+    const widths=[6,16,24,22,14,18,10,12,12,16,18,60,18,14,18]; ws.columns=widths.map(w=>({ width:w }));
+    const border={ top:{style:'thin',color:{argb:'FFBFBFBF'}}, bottom:{style:'thin',color:{argb:'FFBFBFBF'}}, left:{style:'thin',color:{argb:'FFBFBFBF'}}, right:{style:'thin',color:{argb:'FFBFBFBF'}} };
+    const h=ws.getRow(1); h.height=34; EOY_HEADS.forEach((x,i)=>{ const c=h.getCell(i+1); c.value=x; c.font={ name:'Calibri', bold:true, size:11, color:{argb:'FFFFFFFF'} }; c.fill={ type:'pattern', pattern:'solid', fgColor:{argb:'FF0E3A6E'} }; c.alignment={ horizontal:'center', vertical:'middle', wrapText:true }; c.border=border; });
+    data.forEach((r,ri)=>{ const row=ws.getRow(2+ri); r.forEach((v,i)=>{ const c=row.getCell(i+1); c.value=v; c.font={ name:'Calibri', size:11 }; c.border=border; c.alignment={ vertical:'middle', horizontal:(i===11?'right':'center'), wrapText:i===11 }; });
+      const n=2+ri; row.getCell(15).value={ formula:'M'+n+'+N'+n, result:r[12] }; [13,14,15].forEach(k=>{ row.getCell(k).numFmt='#,##0.00'; }); });
+    const tr=ws.getRow(last+1); tr.getCell(1).value='Total';
+    [13,14,15].forEach(k=>{ const L=String.fromCharCode(64+k); tr.getCell(k).value={ formula:'SUM('+L+'2:'+L+last+')' }; tr.getCell(k).numFmt='#,##0.00'; });
+    for(let k=1;k<=15;k++){ const c=tr.getCell(k); c.font={ name:'Calibri', bold:true, size:11 }; c.border=border; c.fill={ type:'pattern', pattern:'solid', fgColor:{argb:'FFE5EFFB'} }; c.alignment={ horizontal:'center', vertical:'middle' }; }
+    ws.pageSetup={ orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0 };
+    blob=new Blob([await wb.xlsx.writeBuffer()],{ type:'application/octet-stream' });
+  } else {
+    const aoa=[EOY_HEADS].concat(data.map((r,i)=>{ const n=2+i; const x=r.slice(0,13); x.push(''); x.push({ t:'n', f:'M'+n+'+N'+n }); return x; }));
+    aoa.push(['Total','','','','','','','','','','','',{ t:'n', f:'SUM(M2:M'+last+')' },{ t:'n', f:'SUM(N2:N'+last+')' },{ t:'n', f:'SUM(O2:O'+last+')' }]);
+    const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(aoa); ws['!cols']=[6,16,24,22,14,18,10,12,12,16,18,60,18,14,18].map(w=>({ wch:w }));
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); blob=new Blob([XLSX.write(wb,{ bookType:'xlsx', type:'array' })],{ type:'application/octet-stream' });
+  }
+  const url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download=fname; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  return { n:list.length, styled:!!EX };
+}
+function bindEoyAccrual(){
+  const go=document.getElementById('eoy-go'); if(!go) return;
+  const yi=document.getElementById('eoy-year'); if(yi) yi.oninput=()=>{ if(S.modal) S.modal.year=yi.value; const n=document.getElementById('eoy-n'); if(n) n.textContent=eoyRows(yi.value).length; };
+  go.onclick=async ()=>{
+    const year=(document.getElementById('eoy-year').value||'').trim(); if(!/^\d{4}$/.test(year)){ toast('اكتب السنة (4 أرقام)',false); return; }
+    go.disabled=true; go.textContent='جاري التجهيز...';
+    try{ const r=await eoyExport(year); if(!r.n) toast('مفيش فواتير غير مدفوعة في سنة '+year,false); else toast('تم تصدير '+r.n+' فاتورة'+(r.styled?'':' (بدون ألوان)'),true); }
+    catch(e){ console.error(e); toast('تعذّر التصدير',false); }
+    go.disabled=false; go.textContent='📥 تحميل Excel';
+  };
+}
 function renderDvExport(){
   const m=S.modal; const quote=m.kind==='quote';
   if(!S.mfMonth) S.mfMonth=(S.today||todayStr()).slice(0,7);
@@ -4425,7 +4480,7 @@ function renderSuppliers(){
       <button class="pill ${filter==='all'?'active':''}" data-sup-filter="all">الكل</button>
       ${Object.keys(SUPPLIER_CAT_LABEL).map(k=>`<button class="pill ${filter===k?'active':''}" data-sup-filter="${k}">${SUPPLIER_CAT_LABEL[k]}</button>`).join('')}
     </div>
-    <button class="primary-btn" id="add-supplier-btn">${ICON.plus()} إضافة مورد</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="ghost-btn" id="eoy-accrual-btn">📊 EOY Accrual</button><button class="primary-btn" id="add-supplier-btn">${ICON.plus()} إضافة مورد</button></div>
   </div>
   <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;">
     ${list.length? list.map(s=>{
@@ -4442,6 +4497,7 @@ function renderSuppliers(){
 function bindSuppliers(){
   document.querySelectorAll('[data-sup-filter]').forEach(b=>b.onclick=()=>{ S.supplierFilter=b.dataset.supFilter; render(); });
   document.getElementById('add-supplier-btn').onclick=()=>{ S.modal={type:'addSupplier'}; render(); };
+  const eoyB=document.getElementById('eoy-accrual-btn'); if(eoyB) eoyB.onclick=()=>{ S.modal={ type:'eoyAccrual', year:String(new Date().getFullYear()) }; render(); };
   document.querySelectorAll('[data-open-supplier]').forEach(c=>c.onclick=()=>{ S.supplierDetailTab='overview'; S.modal={type:'supplierDetail', id:c.dataset.openSupplier}; render(); });
 }
 function kpiScore(k){
@@ -6821,6 +6877,7 @@ function renderModal(){
   if(m.type==='mrEdit') return renderMrEdit();
   if(m.type==='dvExport') return renderDvExport();
   if(m.type==='ordXl') return renderOrdXl();
+  if(m.type==='eoyAccrual') return renderEoyAccrual();
   if(m.type==='csat') return renderCsatModal();
   if(m.type==='clientEdit') return renderClientEdit();
   if(m.type==='opmReject') return renderOpmReject();
@@ -7157,6 +7214,7 @@ function renderModal(){
 
     const invFormHtml = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
+        <input type="text" id="m-inv-no" placeholder="رقم الفاتورة" style="border:1px solid var(--line);border-radius:8px;padding:8px;grid-column:1/-1;">
         <input type="number" id="m-inv-amount" placeholder="المبلغ" style="border:1px solid var(--line);border-radius:8px;padding:8px;">
         <input type="number" id="m-inv-discount" placeholder="الخصم (اختياري)" style="border:1px solid var(--line);border-radius:8px;padding:8px;">
         <input type="date" id="m-inv-date" style="border:1px solid var(--line);border-radius:8px;padding:8px;">
@@ -7173,8 +7231,8 @@ function renderModal(){
       const list = invByPhase[ph]||[];
       if(!list.length) return '';
       return `<h4 style="font-size:13px;margin:14px 0 6px;color:var(--mint);">${ph}</h4>
-      <div class="tbl-wrap" style="box-shadow:none;"><table><thead><tr><th>المبلغ</th><th>الخصم</th><th>التاريخ</th><th>الحالة</th><th>الفاتورة</th><th></th></tr></thead><tbody>
-        ${list.map(i=>`<tr><td>${Number(i.amount).toLocaleString()}</td><td>${Number(i.discount||0).toLocaleString()}</td><td>${i.invoice_date}</td><td>
+      <div class="tbl-wrap" style="box-shadow:none;"><table><thead><tr><th>رقم الفاتورة</th><th>المبلغ</th><th>الخصم</th><th>التاريخ</th><th>الحالة</th><th>الفاتورة</th><th></th></tr></thead><tbody>
+        ${list.map(i=>`<tr><td>${esc(i.invoice_no||'-')}</td><td>${Number(i.amount).toLocaleString()}</td><td>${Number(i.discount||0).toLocaleString()}</td><td>${i.invoice_date}</td><td>
           <select data-inv-status="${i.id}">${Object.keys(INVOICE_STATUS_LABEL).map(k=>`<option value="${k}" ${i.status===k?'selected':''}>${INVOICE_STATUS_LABEL[k]}</option>`).join('')}</select>
         </td><td>${i.has_photo?`<button class="ghost-btn" style="padding:3px 8px;font-size:11px;" data-view-photo="inv|${i.id}">🧾</button>`:'-'}</td>
         <td><button class="ghost-btn" data-inv-edit="${i.id}">تعديل</button> <button class="ghost-btn danger" data-inv-del="${i.id}">${ICON.trash(12)}</button></td></tr>`).join('')}
@@ -7213,6 +7271,7 @@ function renderModal(){
   if(m.type==='editInvoice'){
     const i = S.supplierInvoices.find(x=>x.id===m.id);
     return modalWrap('تعديل الفاتورة', `
+    <div class="form-row"><label>رقم الفاتورة</label><input type="text" id="m-inv-no" value="${esc(i.invoice_no||'')}"></div>
     <div class="form-row"><label>المبلغ</label><input type="number" id="m-inv-amount" value="${i.amount||0}"></div>
     <div class="form-row"><label>الخصم (اختياري)</label><input type="number" id="m-inv-discount" value="${i.discount||0}"></div>
     <div class="form-row"><label>التاريخ</label><input type="date" id="m-inv-date" value="${i.invoice_date||''}"></div>
@@ -7325,7 +7384,7 @@ function bindModalEvents(){
     pestTypeSel.onchange=updatePestPrice; updatePestPrice();
   }
   bindDupUnits();
-  bindOrdXl();
+  bindOrdXl(); bindEoyAccrual();
   bindCsat();
   bindClientEdit();
   bindOpmReject();
@@ -7354,8 +7413,9 @@ function bindModalEvents(){
     const invoice_date=document.getElementById('m-inv-date').value;
     const status=document.getElementById('m-inv-status').value;
     const phase=document.getElementById('m-inv-phase').value;
+    const invoice_no=(document.getElementById('m-inv-no').value||'').trim()||null;
     if(!amount||!invoice_date){ toast('استكمل مبلغ وتاريخ الفاتورة',false); return; }
-    await dbInsert('supplier_invoices',[{ id:uid('inv'), supplier_id:S.modal.id, amount:+amount, discount:+discount, invoice_date, phase, status, photo:pendingPhoto, created_by:S.session.user.id, paid_at: status==='paid'? new Date().toISOString():null }]);
+    await dbInsert('supplier_invoices',[{ id:uid('inv'), invoice_no, supplier_id:S.modal.id, amount:+amount, discount:+discount, invoice_date, phase, status, photo:pendingPhoto, created_by:S.session.user.id, paid_at: status==='paid'? new Date().toISOString():null }]);
     pendingPhoto=null;
     await loadSuppliers(); render(); toast('تم إضافة الفاتورة',true);
   };
@@ -7639,8 +7699,9 @@ async function handleModalSave(){
     const invoice_date=document.getElementById('m-inv-date').value;
     const status=document.getElementById('m-inv-status').value;
     const phase=document.getElementById('m-inv-phase').value;
+    const invoice_no=(document.getElementById('m-inv-no').value||'').trim()||null;
     if(!amount||!invoice_date){ toast('استكمل مبلغ وتاريخ الفاتورة',false); return; }
-    if(await dbUpdate('supplier_invoices', m.id, { amount:+amount, discount:+discount, invoice_date, phase, status })){
+    if(await dbUpdate('supplier_invoices', m.id, { invoice_no, amount:+amount, discount:+discount, invoice_date, phase, status })){
       await loadSuppliers(); S.modal={type:'supplierDetail', id:m.supplierId}; render(); toast('تم حفظ التعديل',true);
     }
   }

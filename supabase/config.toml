@@ -10,3 +10,6 @@ verify_jwt = true
 
 [functions.send-push]
 verify_jwt = true    # الـ webhook بيبعت service key
+
+[functions.sso-bridge]
+verify_jwt = false

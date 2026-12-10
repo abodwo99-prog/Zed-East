@@ -14,6 +14,7 @@
 2. `sql/02_functions_triggers.sql` — الدوال (RPC) والـ triggers وصلاحيات التنفيذ (ملف كبير، ممكن ياخد ثواني)
 3. `sql/03_rls_policies.sql` — الـ RLS والـ policies (207 policy)
 4. `sql/04_realtime_and_cron.sql` — Realtime والمهام المجدولة. لو ظهر خطأ pg_cron/pg_net: فعّلهم من Database → Extensions وشغّل الملف تاني
+5. `sql/06_grants.sql` — **مهم**: صلاحيات الـ Data API (من 2026 Supabase مبتدّيش صلاحيات تلقائية للجداول). من غيره الموقع بيفضل على "جارِ التحميل". شغّله بعد 04.
 5. Edge Functions — الكود في `supabase/functions/` (الـ Dashboard → Edge Functions → Create → الصق `index.ts` → Deploy):
    - `qr-auth` — **اقفل Verify JWT** (تسجيل الدخول بالـ QR بيتنادى من غير جلسة)
    - `admin-users` و`daily-report` و`send-push` — Verify JWT يفضل شغّال

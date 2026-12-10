@@ -3635,28 +3635,35 @@ function bindOrders(){
   });
 }
 async function loadOrders(){ S.orders = (await dbSelect('paid_service_orders')) ?? S.orders; }
-async function loadUnits(){ S.units = (await dbSelect('units_master')) ?? S.units; }
+async function loadUnits(){ try{ S.units = await fmAllRows(()=>sb.from('units_master').select('*').order('unit_code')); }catch(e){ console.error('units_master',e); } }
 const ORDER_TYPE_LABEL = { soft_cleaning:'Soft Cleaning', deep_cleaning:'Deep Cleaning' };
 const PAYMENT_STATUS_LABEL = { paid:'مدفوع', unpaid:'غير مدفوع' };
 const PRICE_BANDS = [
-  { from:54,  to:100, deep_cleaning:880,  soft_cleaning:660 },
-  { from:101, to:150, deep_cleaning:1200, soft_cleaning:900 },
-  { from:151, to:180, deep_cleaning:1440, soft_cleaning:1080 },
-  { from:181, to:200, deep_cleaning:1600, soft_cleaning:1200 },
-  { from:201, to:230, deep_cleaning:1840, soft_cleaning:1380 },
-  { from:231, to:250, deep_cleaning:2000, soft_cleaning:1500 },
-  { from:251, to:269, deep_cleaning:2152, soft_cleaning:1614 },
+  { from:52,  to:100, deep_cleaning:900,  soft_cleaning:700 },
+  { from:101, to:155, deep_cleaning:1395, soft_cleaning:1085 },
+  { from:156, to:180, deep_cleaning:1620, soft_cleaning:1260 },
+  { from:181, to:200, deep_cleaning:1800, soft_cleaning:1400 },
+  { from:201, to:230, deep_cleaning:2070, soft_cleaning:1610 },
+  { from:231, to:250, deep_cleaning:2250, soft_cleaning:1750 },
+  { from:251, to:280, deep_cleaning:2520, soft_cleaning:1960 },
+  { from:281, to:325, deep_cleaning:2925, soft_cleaning:2275 },
+  { from:326, to:350, deep_cleaning:3150, soft_cleaning:2450 },
+  { from:351, to:385, deep_cleaning:3465, soft_cleaning:2695 },
 ];
 const PEST_PRICE_BANDS = [
-  { from:54,  to:100, full_service:1000, flying_spray:500,  crawling_spray:500,  rodent_control:500,  specialized_spray:null },
-  { from:101, to:150, full_service:1500, flying_spray:750,  crawling_spray:750,  rodent_control:750,  specialized_spray:null },
-  { from:151, to:180, full_service:1800, flying_spray:900,  crawling_spray:900,  rodent_control:900,  specialized_spray:null },
-  { from:181, to:200, full_service:2000, flying_spray:1000, crawling_spray:1000, rodent_control:1000, specialized_spray:null },
-  { from:201, to:230, full_service:2300, flying_spray:1150, crawling_spray:1150, rodent_control:1150, specialized_spray:null },
-  { from:231, to:250, full_service:2500, flying_spray:1250, crawling_spray:1250, rodent_control:1250, specialized_spray:null },
-  { from:251, to:269, full_service:2690, flying_spray:1345, crawling_spray:1345, rodent_control:1345, specialized_spray:null },
+  { from:52, to:100, full_service:1100, flying_spray:550, crawling_spray:550, rodent_control:550, specialized_spray:null },
+  { from:101, to:155, full_service:1705, flying_spray:852.5, crawling_spray:852.5, rodent_control:852.5, specialized_spray:null },
+  { from:156, to:180, full_service:1980, flying_spray:990, crawling_spray:990, rodent_control:990, specialized_spray:null },
+  { from:181, to:200, full_service:2200, flying_spray:1100, crawling_spray:1100, rodent_control:1100, specialized_spray:null },
+  { from:201, to:230, full_service:2530, flying_spray:1265, crawling_spray:1265, rodent_control:1265, specialized_spray:null },
+  { from:231, to:250, full_service:2750, flying_spray:1375, crawling_spray:1375, rodent_control:1375, specialized_spray:null },
+  { from:251, to:280, full_service:3080, flying_spray:1540, crawling_spray:1540, rodent_control:1540, specialized_spray:null },
+  { from:281, to:325, full_service:3575, flying_spray:1787.5, crawling_spray:1787.5, rodent_control:1787.5, specialized_spray:null },
+  { from:326, to:350, full_service:3850, flying_spray:1925, crawling_spray:1925, rodent_control:1925, specialized_spray:null },
+  { from:351, to:385, full_service:4235, flying_spray:2117.5, crawling_spray:2117.5, rodent_control:2117.5, specialized_spray:null },
 ];
-const PER_METER_RATE_FALLBACK = { soft_cleaning:6, deep_cleaning:8 }; // EGP/m² — used only when a unit's BUA falls outside all fixed price bands (e.g. very small studios or large villas)
+const PER_METER_RATE_FALLBACK = { soft_cleaning:7, deep_cleaning:9 };
+const PEST_PER_METER_RATE = { full_service:11, flying_spray:5.5, crawling_spray:5.5, rodent_control:5.5 }; // للوحدات اللي مساحتها فوق آخر شريحة (385 م²) — نفس معدل شيت الأسعار (580 م² = 6380 خدمة كاملة) // EGP/m² — used only when a unit's BUA falls outside all fixed price bands (e.g. very small studios or large villas)
 function getUnitInfo(unit_code){ const q=(unit_code||'').trim().toLowerCase(); if(!q) return null; return S.units.find(x=>(x.unit_code||'').trim().toLowerCase()===q) || null; }
 const unitLiveCache = {};
 async function fetchUnitLive(unit_code){
@@ -3691,7 +3698,9 @@ function findNearestBand(bands, bua){
 async function calcPestPrice(service_type, unit_code){
   if(service_type==='specialized_spray') return null; // After Inspection — priced manually
   const u = await fetchUnitLive(unit_code); if(!u) return null;
-  const band = findBand(PEST_PRICE_BANDS, +u.bua) || findNearestBand(PEST_PRICE_BANDS, +u.bua);
+  const bua=+u.bua, top=PEST_PRICE_BANDS[PEST_PRICE_BANDS.length-1];
+  if(bua>top.to && PEST_PER_METER_RATE[service_type]) return Math.round(bua*PEST_PER_METER_RATE[service_type]);
+  const band = findBand(PEST_PRICE_BANDS, bua) || findNearestBand(PEST_PRICE_BANDS, bua);
   return band ? band[service_type] : null;
 }
 function priceDisplayHtml(price, isSpecialized){
@@ -7859,9 +7868,9 @@ async function submitTaskConfirm(){
 /* ============================= BOOT ============================= */
 async function loadUnitsCached(){
   if(S.units && S.units.length && S._unitsAt && Date.now()-S._unitsAt<3600000) return S.units;
-  try{ const c=JSON.parse(localStorage.getItem('zw_units_v1')||'null'); if(c&&c.rows&&c.rows.length&&Date.now()-c.t<86400000){ S._unitsAt=Date.now(); return c.rows; } }catch(e){}
-  const rows=await dbSelect('units_master');
-  if(rows&&rows.length){ S._unitsAt=Date.now(); try{ localStorage.setItem('zw_units_v1',JSON.stringify({t:Date.now(),rows})); }catch(e){} }
+  try{ const c=JSON.parse(localStorage.getItem('zw_units_v2')||'null'); if(c&&c.rows&&c.rows.length&&Date.now()-c.t<86400000){ S._unitsAt=Date.now(); return c.rows; } }catch(e){}
+  let rows=null; try{ rows=await fmAllRows(()=>sb.from('units_master').select('*').order('unit_code')); }catch(e){ console.error('units_master',e); }
+  if(rows&&rows.length){ S._unitsAt=Date.now(); try{ localStorage.setItem('zw_units_v2',JSON.stringify({t:Date.now(),rows})); }catch(e){} }
   return rows;
 }
 async function loadRoleData(){

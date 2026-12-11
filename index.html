@@ -6951,53 +6951,37 @@ function dupMonthBounds(month){ const [y,m]=month.split('-').map(Number); const 
 async function dupUnitsScan(month){
   const b=dupMonthBounds(month);
   const rows=await fmAllRows(()=>sb.from('delivery_units').select('id,unit_code,date,status,created_at').gte('date',b.from).lt('date',b.to));
-  const by=new Map(); rows.forEach(r=>{ const k=(r.date||'')+'|'+unitKey(r.unit_code); if(!by.has(k)) by.set(k,[]); by.get(k).push(r); });
-  // ملاحظات المشرفين: بنجيبها للصفوف المتكررة بس
-  const dupIds=[]; by.forEach(g=>{ if(g.length>1) g.forEach(r=>dupIds.push(r.id)); });
-  const nc={};
-  for(let k=0;k<dupIds.length;k+=100){ const n=await fmAllRows(()=>sb.from('unit_notes').select('delivery_unit_id').in('delivery_unit_id',dupIds.slice(k,k+100))); n.forEach(x=>{ nc[x.delivery_unit_id]=(nc[x.delivery_unit_id]||0)+1; }); }
-  const groups=[], renames=[];
-  by.forEach(g=>{
-    const key=unitKey(g[0].unit_code);
-    const sorted=g.slice().sort((a,b)=>((DV_STATUS_RANK[b.status]||0)-(DV_STATUS_RANK[a.status]||0)) || ((nc[b.id]||0)-(nc[a.id]||0)) || String(a.created_at||'').localeCompare(String(b.created_at||'')));
-    const keep=sorted[0];
-    if(g.length>1) groups.push({ key, date:g[0].date, keep, drop:sorted.slice(1) });
-    const cur=String(keep.unit_code||'').trim(), canon=normUnitCode(keep.unit_code);
-    if(canon && cur!==canon) renames.push({ id:keep.id, from:keep.unit_code, to:canon });
-  });
-  groups.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  // على مستوى الشهر كله: المنتهية بس، وأي كود اتكرر (حتى في يوم تاني / حروف مختلفة / نقط / شرطات) بيتحسب مرة واحدة بأول تاريخ انتهاء، والباقي بيتشال من الشيت بس (مش من النظام)
-  const done=rows.filter(r=>r.status==='completed' && unitKey(r.unit_code)).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)) || String(a.created_at||'').localeCompare(String(b.created_at||'')));
+  // المنتهية بس هي اللي بتتحسب. التكرار على مستوى الشهر كله بعد توحيد الكود (unitKey). مفيش أي حذف من النظام.
+  const done=rows.filter(r=>r.status==='completed' && unitKey(r.unit_code))
+    .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) || String(a.created_at||'').localeCompare(String(b.created_at||'')) || String(a.id).localeCompare(String(b.id)));
   const uq=new Map(), rp=new Map();
-  done.forEach(r=>{ const k=unitKey(r.unit_code); if(!uq.has(k)) uq.set(k,{ code:k, date:r.date }); else { if(!rp.has(k)) rp.set(k,{ code:k, first:uq.get(k).date, dates:[] }); rp.get(k).dates.push(r.date); } });
+  done.forEach(r=>{ const k=unitKey(r.unit_code);
+    if(!uq.has(k)) uq.set(k,{ code:k, date:r.date });
+    else { if(!rp.has(k)) rp.set(k,{ code:k, first:uq.get(k).date, dates:[] }); rp.get(k).dates.push(r.date); } });
   const sheet=Array.from(uq.values()).sort((x,y)=>String(x.date).localeCompare(String(y.date)) || x.code.localeCompare(y.code,undefined,{numeric:true}));
-  const repeats=Array.from(rp.values()).sort((x,y)=>x.code.localeCompare(y.code,undefined,{numeric:true}));
-  return { month, total:rows.length, groups, renames, notesCount:nc, sheet, repeats, doneRows:done.length };
+  const repeats=Array.from(rp.values()).sort((x,y)=>String(x.first).localeCompare(String(y.first)) || x.code.localeCompare(y.code,undefined,{numeric:true}));
+  const removed=repeats.reduce((a,x)=>a+x.dates.length,0);
+  // توحيد الأكواد: على كل صفوف الشهر (أي حالة)
+  const renames=[];
+  rows.forEach(r=>{ const cur=String(r.unit_code||'').trim(), canon=normUnitCode(r.unit_code); if(canon && cur!==canon) renames.push({ id:r.id, from:r.unit_code, to:canon }); });
+  return { month, total:rows.length, doneRows:done.length, sheet, repeats, removed, renames };
 }
 function dupMonthPicker(month){
-  return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><label style="font-weight:800;font-size:13px;">الشهر اللي هراجعه:</label><input type="month" id="dup-month" value="${esc(month)}" style="max-width:170px;"><span style="font-size:11.5px;color:var(--text-dim);">المراجعة والحذف والتوحيد على الشهر ده بس</span></div>`;
+  return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><label style="font-weight:800;font-size:13px;">الشهر اللي هراجعه:</label><input type="month" id="dup-month" value="${esc(month)}" style="max-width:170px;"><span style="font-size:11.5px;color:var(--text-dim);">المراجعة والتوحيد على الشهر ده بس</span></div>`;
 }
 function renderDupUnitsModal(){
   const m=S.modal; const d=m.data; const month=m.month||S.dupMonth;
   if(!d) return modalWrap('مراجعة وحدات التسليم المتكررة', dupMonthPicker(month)+'<div style="padding:18px;text-align:center;color:var(--text-dim);">جاري فحص وحدات الشهر...</div>', true);
-  const dropN=d.groups.reduce((a,g)=>a+g.drop.length,0);
   return modalWrap('مراجعة وحدات التسليم المتكررة', dupMonthPicker(month)+`
-    <div style="font-size:13px;line-height:1.9;margin-bottom:10px;">تم فحص <b>${d.total}</b> وحدة في شهر <b>${esc(month)}</b>. الوحدة بتتعتبر متكررة لو كودها واحد في نفس اليوم بعد توحيد الحروف الكبيرة/الصغيرة وشيل النقط والكلام اللي جنب الرقم (مثال: <b>E2-g1-9-1.</b> = <b>E2-G1-9-1</b>).</div>
-    <div class="stat-row"><div class="stat coral"><div class="num">${d.groups.length}</div><div class="lbl">وحدة متكررة</div></div><div class="stat amber"><div class="num">${dropN}</div><div class="lbl">صف زايد هيتمسح</div></div><div class="stat blue"><div class="num">${d.renames.length}</div><div class="lbl">كود محتاج توحيد</div></div></div>
-    <div style="font-size:12px;color:var(--text-dim);margin:8px 0;">الصف اللي بيفضل: الأعلى حالة (تم الانتهاء ثم جاري ثم مجدولة)، وبعده اللي عليه ملاحظات، وبعده الأقدم. ملاحظات المشرف على الصفوف الزايدة بتتنقل للصف اللي بيفضل.</div>
-    ${d.groups.length?`<div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;">${d.groups.slice(0,80).map(g=>`<div style="padding:5px 0;border-bottom:1px dashed var(--line);font-size:12.5px;"><b>${esc(g.key)}</b> — ${esc(g.date)}: بيفضل <b>${esc(g.keep.unit_code)}</b> (${esc(STATUS_LABEL_DV(g.keep.status))}) · يتمسح: ${g.drop.map(x=>esc(x.unit_code)+' ('+esc(STATUS_LABEL_DV(x.status))+')').join('، ')}</div>`).join('')}${d.groups.length>80?`<div style="padding:6px;color:var(--text-dim);">... و${d.groups.length-80} كمان</div>`:''}</div>`:'<div style="padding:10px;color:var(--mint);font-weight:800;">مفيش وحدات متكررة في الشهر ده 👌</div>'}
-    <div style="margin-top:14px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#F5F8FC;">
-      <div style="font-weight:800;font-size:13.5px;margin-bottom:6px;">📥 شيت الشهر للمحاسبة (المنتهية فقط)</div>
-      <div style="font-size:12px;line-height:1.8;color:var(--text-dim);margin-bottom:8px;">بيجمع كل الوحدات المنتهية في <b>${esc(month)}</b>، وأي وحدة اتكررت خلال الشهر (حتى لو في يوم تاني، أو حروف كبيرة/صغيرة، أو نقط أو شرطات) بتتحسب مرة واحدة بأول تاريخ، والمتكرر بيتشال من الشيت بس <b>ومش بيتمسح من النظام</b>.</div>
-      <div class="stat-row"><div class="stat blue"><div class="num">${d.sheet.length}</div><div class="lbl">وحدة في الشيت</div></div><div class="stat amber"><div class="num">${d.repeats.reduce((a,x)=>a+x.dates.length,0)}</div><div class="lbl">تكرار متشال من الشيت</div></div></div>
-      ${d.repeats.length?`<div style="max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:8px 0;background:#fff;">${d.repeats.slice(0,100).map(x=>`<div style="padding:4px 0;border-bottom:1px dashed var(--line);font-size:12.5px;"><b>${esc(x.code)}</b> — اتحسبت بتاريخ ${esc(x.first)} · متشال: ${x.dates.map(esc).join('، ')}</div>`).join('')}</div>`:''}
-      <button class="primary-btn" id="dup-xl-btn" ${d.sheet.length?'':'disabled'}>📥 تحميل شيت الشهر (Excel)</button>
-    </div>
+    <div style="font-size:13px;line-height:1.9;margin-bottom:10px;">تم فحص <b>${d.total}</b> صف في شهر <b>${esc(month)}</b>، منهم <b>${d.doneRows}</b> صف "تم الانتهاء". الوحدة اللي اتسلّمت أكتر من مرة في الشهر (حتى في يوم تاني) بتتحسب في الشيت <b>مرة واحدة بأول تاريخ</b> — بعد توحيد الحروف الكبيرة/الصغيرة وشيل النقط والكلام جنب الرقم (مثال: <b>E2-g1-9-1.</b> = <b>E2-G1-9-1</b>). المؤجلة والملغية والمجدولة وقيد التنفيذ بتتجاهل.</div>
+    <div class="stat-row"><div class="stat coral"><div class="num">${d.repeats.length}</div><div class="lbl">وحدة متكررة</div></div><div class="stat amber"><div class="num">${d.removed}</div><div class="lbl">صف هيتشال من الشيت</div></div><div class="stat blue"><div class="num">${d.sheet.length}</div><div class="lbl">وحدة في الشيت</div></div><div class="stat blue"><div class="num">${d.renames.length}</div><div class="lbl">كود محتاج توحيد</div></div></div>
+    <div style="font-size:12px;color:var(--text-dim);margin:8px 0;">الشيت بس هو اللي بيتصفّى. <b>مفيش أي حاجة بتتمسح من النظام</b>، وكل الصفوف زي ما هي في شاشة وحدات التسليم.</div>
+    ${d.repeats.length?`<div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;">${d.repeats.slice(0,150).map(x=>`<div style="padding:5px 0;border-bottom:1px dashed var(--line);font-size:12.5px;"><b>${esc(x.code)}</b> — بتتحسب بتاريخ <b>${esc(x.first)}</b> · بيتشال من الشيت: ${x.dates.map(esc).join('، ')}</div>`).join('')}${d.repeats.length>150?`<div style="padding:6px 0;font-size:12px;color:var(--text-dim);">… وغيرهم (${d.repeats.length-150})</div>`:''}</div>`:'<div style="padding:10px;text-align:center;color:var(--text-dim);">مفيش وحدات متكررة في الشهر ده 👌</div>'}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-      ${dropN?`<button class="primary-btn danger" id="dup-del-btn">🗑️ حذف المتكرر في ${esc(month)} (${dropN})</button>`:''}
+      <button class="primary-btn" id="dup-xl-btn" ${d.sheet.length?'':'disabled'}>📥 تحميل شيت الفلوس (عدد الوحدات)</button>
       ${d.renames.length?`<button class="ghost-btn" id="dup-fix-btn">✏️ توحيد الأكواد (${d.renames.length})</button>`:''}
     </div>
-    <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">لو حذفت المتكرر الأول بيتحسب التوحيد على اللي فضل. مينفعش التراجع عن الحذف.</div>`, true);
+    <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">"توحيد الأكواد" بيعدّل شكل الكود في النظام بس (حروف كبيرة ومن غير نقط أو كلام زايد) على كل صفوف الشهر.</div>`, true);
 }
 async function dupUnitsOpen(){
   const month=S.dupMonth||(S.deliveryDate||S.today||todayStr()).slice(0,7); S.dupMonth=month;
@@ -7005,27 +6989,38 @@ async function dupUnitsOpen(){
   try{ const data=await dupUnitsScan(month); if(S.modal&&S.modal.type==='dupUnits'&&S.modal.month===month){ S.modal.data=data; render(); } }
   catch(e){ console.error(e); S.modal=null; render(); toast('تعذّر فحص الوحدات',false); }
 }
+async function dupSheetExport(d){
+  const title='وحدات التسليم المنتهية (بدون تكرار)', sub='الشهر: '+d.month+'   |   عدد الوحدات: '+d.sheet.length;
+  const heads=['رقم الوحدة','التاريخ'], data=d.sheet.map(u=>[u.code,u.date]);
+  const fname='وحدات_التسليم_للفوترة_'+d.month+'.xlsx';
+  const EX=await loadExcelJS(); let blob;
+  if(EX){
+    const wb=new EX.Workbook(); wb.creator='Zed East'; const ws=wb.addWorksheet('الوحدات',{ views:[{ rightToLeft:true, state:'frozen', ySplit:3 }] });
+    ws.columns=[{ width:24 },{ width:16 }];
+    const INK='FF0E3A6E', LINE='FFDFE5EE', SAND='FFF5F8FC', MINT='FFE5EFFB';
+    const border={ top:{style:'thin',color:{argb:LINE}}, bottom:{style:'thin',color:{argb:LINE}}, left:{style:'thin',color:{argb:LINE}}, right:{style:'thin',color:{argb:LINE}} };
+    ws.mergeCells('A1:B1'); const t=ws.getCell('A1'); t.value=title; t.font={ name:'Arial', bold:true, size:14, color:{argb:'FFFFFFFF'} }; t.fill={ type:'pattern', pattern:'solid', fgColor:{argb:INK} }; t.alignment={ horizontal:'center', vertical:'middle' }; ws.getRow(1).height=30;
+    ws.mergeCells('A2:B2'); const st=ws.getCell('A2'); st.value=sub; st.font={ name:'Arial', bold:true, size:11, color:{argb:INK} }; st.fill={ type:'pattern', pattern:'solid', fgColor:{argb:MINT} }; st.alignment={ horizontal:'center', vertical:'middle' }; ws.getRow(2).height=22;
+    const h=ws.getRow(3); heads.forEach((x,i)=>{ const c=h.getCell(i+1); c.value=x; c.font={ name:'Arial', bold:true, size:12, color:{argb:'FFFFFFFF'} }; c.fill={ type:'pattern', pattern:'solid', fgColor:{argb:INK} }; c.alignment={ horizontal:'center', vertical:'middle' }; c.border=border; }); h.height=24;
+    data.forEach((r,ri)=>{ const row=ws.getRow(4+ri); r.forEach((v,i)=>{ const c=row.getCell(i+1); c.value=v; c.font={ name:'Arial', size:11 }; c.alignment={ horizontal:'center', vertical:'middle' }; c.border=border; if(ri%2===1) c.fill={ type:'pattern', pattern:'solid', fgColor:{argb:SAND} }; }); row.height=20; });
+    ws.pageSetup={ orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0 };
+    blob=new Blob([await wb.xlsx.writeBuffer()],{ type:'application/octet-stream' });
+  } else {
+    const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet([[title],[sub],heads].concat(data)); ws['!cols']=[{wch:24},{wch:16}]; ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:1}},{s:{r:1,c:0},e:{r:1,c:1}}];
+    wb.Workbook={ Views:[{ RTL:true }] };
+    XLSX.utils.book_append_sheet(wb, ws, 'الوحدات'); blob=new Blob([XLSX.write(wb,{ bookType:'xlsx', type:'array' })],{ type:'application/octet-stream' });
+  }
+  const url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download=fname; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  return { n:d.sheet.length, styled:!!EX };
+}
 function bindDupUnits(){
   const dm=document.getElementById('dup-month'); if(dm) dm.onchange=()=>{ if(dm.value){ S.dupMonth=dm.value; dupUnitsOpen(); } };
-  const xl=document.getElementById('dup-xl-btn');
-  if(xl) xl.onclick=()=>{
+  const xl=document.getElementById('dup-xl-btn'), fix=document.getElementById('dup-fix-btn');
+  if(xl) xl.onclick=async ()=>{
     const d=S.modal&&S.modal.data; if(!d||!d.sheet.length) return;
-    const rows=[['م','رقم الوحدة','التاريخ']].concat(d.sheet.map((u,i)=>[i+1,u.code,u.date]));
-    const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=[{wch:6},{wch:20},{wch:14}];
-    XLSX.utils.book_append_sheet(wb, ws, 'الوحدات');
-    const blob=new Blob([XLSX.write(wb,{ bookType:'xlsx', type:'array' })],{ type:'application/octet-stream' });
-    const url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download='وحدات_التسليم_'+d.month+'.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(url),2000);
-    toast('تم تصدير '+d.sheet.length+' وحدة',true);
-  };
-  const del=document.getElementById('dup-del-btn'), fix=document.getElementById('dup-fix-btn');
-  if(del) del.onclick=async ()=>{
-    const d=S.modal&&S.modal.data; if(!d) return; const n=d.groups.reduce((a,g)=>a+g.drop.length,0);
-    if(!confirm('هتمسح '+n+' صف متكرر نهائيًا ويفضل صف واحد لكل وحدة. تكمل؟')) return;
-    del.disabled=true; let ok=0, fail=0;
-    for(const g of d.groups){ for(const x of g.drop){
-      try{ if(d.notesCount[x.id]){ const r=await sb.from('unit_notes').update({ delivery_unit_id:g.keep.id }).eq('delivery_unit_id',x.id); if(r.error) throw r.error; }
-           if(await dbDelete('delivery_units',x.id)) ok++; else fail++; }catch(e){ console.error(e); fail++; } } }
-    await loadDeliveries(); toast('اتمسح '+ok+' صف متكرر'+(fail?' — وتعذّر '+fail:''), !fail); dupUnitsOpen();
+    xl.disabled=true;
+    try{ const r=await dupSheetExport(d); toast('تم تصدير '+r.n+' وحدة'+(r.styled?'':' (بدون ألوان)'),true); }catch(e){ console.error(e); toast('تعذّر التصدير',false); }
+    xl.disabled=false;
   };
   if(fix) fix.onclick=async ()=>{
     const d=S.modal&&S.modal.data; if(!d) return;

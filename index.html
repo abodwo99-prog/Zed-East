@@ -2356,7 +2356,7 @@ function renderAuthScreen(){
         <div class="login-logos"><img src="${ASSET_ZED}" alt="ZED East"><span class="login-sep"></span><img class="ora" src="${ASSET_ORA}" alt="ORA"></div>
         <div style="font-family:'Cairo';font-weight:900;font-size:16px;color:var(--ink);margin-top:14px;">ORA SOFT SERVICES</div>
         <div style="font-size:12px;color:var(--text-dim);">${esc(SITES[SITE].name)}</div>
-        <span class="opm-chip">OPM — Ora Property Management</span>
+        <span class="opm-chip">${SITE==='zec'?'Zed Sports Club — Club Operations':'OPM — Ora Property Management'}</span>
       </div>
       <h3 style="text-align:center;margin:0 0 16px;font-size:16px;">تسجيل الدخول</h3>
       <div class="form-row"><label>الإيميل</label><input id="auth-email" type="email"></div>
@@ -2389,7 +2389,7 @@ function renderTopbar(){
   return `<div class="topbar" style="position:relative;">
     <button id="menu-btn" class="tb-menu" title="القائمة">${menuIcon(20)}</button>
     <div class="brand">
-      <img src="logo-light.png" alt="logo" style="height:34px;">
+      <img src="${SITE==='zec'?ASSET_ZEC:'logo-light.png'}" alt="logo" style="height:34px;">
       <div class="brand-text"><div class="t1">ORA SOFT SERVICES</div><div class="t2">${esc(SITES[SITE].name)}</div></div>
     </div>
     <div class="tb-date" style="font-size:12px;color:#BCD6F4;">${ICON.clock(13)} ${fmtDate(S.today)}</div>

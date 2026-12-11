@@ -2901,7 +2901,7 @@ function renderDeliveries(){
   return `
   <div class="toolbar">
     ${todayOnly? '<span style="font-size:13px;font-weight:800;">وحدات تسليم اليوم — للعلم فقط</span>' : `<div class="fgroup"><label>التاريخ</label><input type="date" id="dv-date" value="${S.deliveryDate}"></div>`}
-    ${canWrite?`<button class="primary-btn" id="dv-add">${ICON.plus()} إضافة وحدة</button><button class="ghost-btn" id="dv-bulk">${ICON.plus(13)} إضافة وحدات دفعة واحدة</button><button class="ghost-btn" id="dv-mf">📊 Monthly Finance Breakdown</button><button class="ghost-btn" id="dv-dup">🔍 مراجعة المتكرر</button><button class="ghost-btn" id="dv-xl">📥 قائمة الوحدات (Excel)</button><button class="ghost-btn" id="dv-qt">🧾 Quotation PDF</button>`:''}
+    ${canWrite?`<button class="primary-btn" id="dv-add">${ICON.plus()} إضافة وحدة</button><button class="ghost-btn" id="dv-bulk">${ICON.plus(13)} إضافة وحدات دفعة واحدة</button><button class="ghost-btn" id="dv-mf">📊 Monthly Finance Breakdown</button><button class="ghost-btn" id="dv-dup">🔍 مراجعة المتكرر</button><button class="ghost-btn" id="dv-qt">🧾 Quotation PDF</button>`:''}
     ${(!canWrite && !canChangeStatus)?'<span style="font-size:12px;color:var(--text-dim);">عرض فقط — بدون إضافة أو تعديل أو حذف</span>':''}
   </div>
   <div class="tbl-wrap"><table><thead><tr><th>رقم الأوردر</th><th>كود الوحدة</th><th>ميعاد وصول العميل</th><th>تعليمات خاصة</th><th>الحالة</th><th>ملاحظات</th><th>بلاغات المشرف</th><th></th></tr></thead><tbody>
@@ -2945,7 +2945,6 @@ function bindDeliveries(){
   const _dvAdd=document.getElementById('dv-add'); if(_dvAdd) _dvAdd.onclick=()=>{ S.modal={type:'addDelivery'}; render(); };
   const _dvDup=document.getElementById('dv-dup'); if(_dvDup) _dvDup.onclick=dupUnitsOpen;
   const _dvMf=document.getElementById('dv-mf'); if(_dvMf) _dvMf.onclick=()=>{ if(!S.mfMonth) S.mfMonth=(S.today||todayStr()).slice(0,7); S.mfData=null; S.modal={type:'monthlyFinance'}; render(); loadMonthlyFinance(); };
-  const _dvXl=document.getElementById('dv-xl'); if(_dvXl) _dvXl.onclick=()=>{ S.modal={type:'dvExport', kind:'excel'}; render(); };
   const _dvQt=document.getElementById('dv-qt'); if(_dvQt) _dvQt.onclick=()=>{ S.modal={type:'dvExport', kind:'quote'}; render(); };
   const _dvBulk=document.getElementById('dv-bulk'); if(_dvBulk) _dvBulk.onclick=()=>{ S._bdT={}; S.modal={type:'bulkDelivery'}; render(); };
   document.querySelectorAll('[data-dv-edit]').forEach(b=>b.onclick=()=>{ S.modal={type:'editDelivery', id:b.dataset.dvEdit}; render(); });
@@ -6967,7 +6966,13 @@ async function dupUnitsScan(month){
     if(canon && cur!==canon) renames.push({ id:keep.id, from:keep.unit_code, to:canon });
   });
   groups.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  return { month, total:rows.length, groups, renames, notesCount:nc };
+  // على مستوى الشهر كله: المنتهية بس، وأي كود اتكرر (حتى في يوم تاني / حروف مختلفة / نقط / شرطات) بيتحسب مرة واحدة بأول تاريخ انتهاء، والباقي بيتشال من الشيت بس (مش من النظام)
+  const done=rows.filter(r=>r.status==='completed' && unitKey(r.unit_code)).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)) || String(a.created_at||'').localeCompare(String(b.created_at||'')));
+  const uq=new Map(), rp=new Map();
+  done.forEach(r=>{ const k=unitKey(r.unit_code); if(!uq.has(k)) uq.set(k,{ code:k, date:r.date }); else { if(!rp.has(k)) rp.set(k,{ code:k, first:uq.get(k).date, dates:[] }); rp.get(k).dates.push(r.date); } });
+  const sheet=Array.from(uq.values()).sort((x,y)=>String(x.date).localeCompare(String(y.date)) || x.code.localeCompare(y.code,undefined,{numeric:true}));
+  const repeats=Array.from(rp.values()).sort((x,y)=>x.code.localeCompare(y.code,undefined,{numeric:true}));
+  return { month, total:rows.length, groups, renames, notesCount:nc, sheet, repeats, doneRows:done.length };
 }
 function dupMonthPicker(month){
   return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><label style="font-weight:800;font-size:13px;">الشهر اللي هراجعه:</label><input type="month" id="dup-month" value="${esc(month)}" style="max-width:170px;"><span style="font-size:11.5px;color:var(--text-dim);">المراجعة والحذف والتوحيد على الشهر ده بس</span></div>`;
@@ -6981,6 +6986,13 @@ function renderDupUnitsModal(){
     <div class="stat-row"><div class="stat coral"><div class="num">${d.groups.length}</div><div class="lbl">وحدة متكررة</div></div><div class="stat amber"><div class="num">${dropN}</div><div class="lbl">صف زايد هيتمسح</div></div><div class="stat blue"><div class="num">${d.renames.length}</div><div class="lbl">كود محتاج توحيد</div></div></div>
     <div style="font-size:12px;color:var(--text-dim);margin:8px 0;">الصف اللي بيفضل: الأعلى حالة (تم الانتهاء ثم جاري ثم مجدولة)، وبعده اللي عليه ملاحظات، وبعده الأقدم. ملاحظات المشرف على الصفوف الزايدة بتتنقل للصف اللي بيفضل.</div>
     ${d.groups.length?`<div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;">${d.groups.slice(0,80).map(g=>`<div style="padding:5px 0;border-bottom:1px dashed var(--line);font-size:12.5px;"><b>${esc(g.key)}</b> — ${esc(g.date)}: بيفضل <b>${esc(g.keep.unit_code)}</b> (${esc(STATUS_LABEL_DV(g.keep.status))}) · يتمسح: ${g.drop.map(x=>esc(x.unit_code)+' ('+esc(STATUS_LABEL_DV(x.status))+')').join('، ')}</div>`).join('')}${d.groups.length>80?`<div style="padding:6px;color:var(--text-dim);">... و${d.groups.length-80} كمان</div>`:''}</div>`:'<div style="padding:10px;color:var(--mint);font-weight:800;">مفيش وحدات متكررة في الشهر ده 👌</div>'}
+    <div style="margin-top:14px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#F5F8FC;">
+      <div style="font-weight:800;font-size:13.5px;margin-bottom:6px;">📥 شيت الشهر للمحاسبة (المنتهية فقط)</div>
+      <div style="font-size:12px;line-height:1.8;color:var(--text-dim);margin-bottom:8px;">بيجمع كل الوحدات المنتهية في <b>${esc(month)}</b>، وأي وحدة اتكررت خلال الشهر (حتى لو في يوم تاني، أو حروف كبيرة/صغيرة، أو نقط أو شرطات) بتتحسب مرة واحدة بأول تاريخ، والمتكرر بيتشال من الشيت بس <b>ومش بيتمسح من النظام</b>.</div>
+      <div class="stat-row"><div class="stat blue"><div class="num">${d.sheet.length}</div><div class="lbl">وحدة في الشيت</div></div><div class="stat amber"><div class="num">${d.repeats.reduce((a,x)=>a+x.dates.length,0)}</div><div class="lbl">تكرار متشال من الشيت</div></div></div>
+      ${d.repeats.length?`<div style="max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:8px 0;background:#fff;">${d.repeats.slice(0,100).map(x=>`<div style="padding:4px 0;border-bottom:1px dashed var(--line);font-size:12.5px;"><b>${esc(x.code)}</b> — اتحسبت بتاريخ ${esc(x.first)} · متشال: ${x.dates.map(esc).join('، ')}</div>`).join('')}</div>`:''}
+      <button class="primary-btn" id="dup-xl-btn" ${d.sheet.length?'':'disabled'}>📥 تحميل شيت الشهر (Excel)</button>
+    </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
       ${dropN?`<button class="primary-btn danger" id="dup-del-btn">🗑️ حذف المتكرر في ${esc(month)} (${dropN})</button>`:''}
       ${d.renames.length?`<button class="ghost-btn" id="dup-fix-btn">✏️ توحيد الأكواد (${d.renames.length})</button>`:''}
@@ -6995,6 +7007,16 @@ async function dupUnitsOpen(){
 }
 function bindDupUnits(){
   const dm=document.getElementById('dup-month'); if(dm) dm.onchange=()=>{ if(dm.value){ S.dupMonth=dm.value; dupUnitsOpen(); } };
+  const xl=document.getElementById('dup-xl-btn');
+  if(xl) xl.onclick=()=>{
+    const d=S.modal&&S.modal.data; if(!d||!d.sheet.length) return;
+    const rows=[['م','رقم الوحدة','التاريخ']].concat(d.sheet.map((u,i)=>[i+1,u.code,u.date]));
+    const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=[{wch:6},{wch:20},{wch:14}];
+    XLSX.utils.book_append_sheet(wb, ws, 'الوحدات');
+    const blob=new Blob([XLSX.write(wb,{ bookType:'xlsx', type:'array' })],{ type:'application/octet-stream' });
+    const url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download='وحدات_التسليم_'+d.month+'.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(url),2000);
+    toast('تم تصدير '+d.sheet.length+' وحدة',true);
+  };
   const del=document.getElementById('dup-del-btn'), fix=document.getElementById('dup-fix-btn');
   if(del) del.onclick=async ()=>{
     const d=S.modal&&S.modal.data; if(!d) return; const n=d.groups.reduce((a,g)=>a+g.drop.length,0);

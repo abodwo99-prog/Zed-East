@@ -538,7 +538,7 @@ const SITE_SUF = SITE==='zec' ? '_zec' : '';
 const QPFX = SITE==='zec' ? 'zwz_q_' : 'zw_q_';
 const SITES = {
   res:{ name:'Residential',    url:'https://vtuhfzntevjuhhbhqdhu.supabase.co', key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ0dWhmem50ZXZqdWhoYmhxZGh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MzQ5MjksImV4cCI6MjExMjMxMDkyOX0.XlbpG8zLyDRAjOg6BtlP00s6zM9VLQuEoW3pMm3FUSY' },
-  zec:{ name:'ZEC Operations', url:'', key:'' }   // <-- ضع رابط ومفتاح مشروع Supabase الخاص بـ ZEC هنا
+  zec:{ name:'ZEC Operations', url:'https://oosueozcnjwfrrvqhajj.supabase.co', key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9vc3Vlb3pjbmp3ZnJydnFoYWpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MDk5NDEsImV4cCI6MjExMjQ4NTk0MX0.xdOVChAaQDYIVvdT1ruiJ0ad3wpn5B4l_2_2LJnVSDM' }   // <-- ضع رابط ومفتاح مشروع Supabase الخاص بـ ZEC هنا
 };
 const SITE_TABS = { zec:['home','pest','facade','verify','distribution','attendance','complaints','today','tasks','adminpanel'], res:null };
 function pickSite(v){ try{ sessionStorage.setItem('ze_site',v); sessionStorage.removeItem('ze_no_sso'); }catch(e){} location.reload(); }

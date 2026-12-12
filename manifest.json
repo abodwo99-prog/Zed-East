@@ -1,13 +1,13 @@
 {
-  "name": "Zed East - نظام إدارة النظافة",
+  "name": "Ora Soft Services Operations — Zed East",
   "short_name": "Zed East",
-  "description": "نظام متابعة خدمات النظافة العامة بمجمع Zed East",
+  "description": "Ora Soft Services Operations — Zed East",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F5F3EC",
-  "theme_color": "#0E2A2B",
+  "background_color": "#0f0d0b",
+  "theme_color": "#0f0d0b",
   "dir": "rtl",
   "lang": "ar",
   "icons": [

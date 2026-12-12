@@ -34,7 +34,7 @@
 - Webhook الإشعارات (كان فيه مفتاح service_role مكتوب جواه) اتشال وبقى قالب فاضي في الملف 05.
 
 ## Placeholders لسه محتاجة
-- لوجو Zed East: `logo-light.png` و`logo-dark.png` و`ASSET_ZED` داخل `index.html`.
+- لوجو Zed East الجديد: دالة `zedLogo()` (SVG) داخل `index.html` + `icon-192.png` / `icon-512.png`.
 - `VAPID_PUBLIC_KEY` للإشعارات (اختياري).
 
 ## الموردين

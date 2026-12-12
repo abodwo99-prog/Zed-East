@@ -8915,7 +8915,7 @@ ZW.hooks.onOnline=async()=>{
   if(configMissing()){ render(); return; }
   const registerAuthListener=()=>sb.auth.onAuthStateChange((event)=>{ if(event==='SIGNED_OUT'){ S.session=null; S.profile=null; realtimeSetup=false; render(); } });
   // دخول بكود QR: ?qr=TOKEN — نشيله من الرابط فورًا ونطلّع أي مستخدم داخل قبل ما ندخّل صاحب الكود
-  const qrParam = new URLSearchParams(location.search).get('qr');
+  const _qs = new URLSearchParams(location.search); const qrParam = SITE==='zec' ? (_qs.get('qz') || _qs.get('qr')) : _qs.get('qr');
   if(qrParam){
     try{ history.replaceState(null,'',location.pathname+location.hash); }catch(e){}
     try{ await sb.auth.signOut(); }catch(e){}

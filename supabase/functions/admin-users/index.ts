@@ -1,7 +1,7 @@
 // ============================================================
 // Ora Soft Services — Admin Users Edge Function
 // ------------------------------------------------------------
-// بيسمح للإدارة (role = admin) بس بإضافة أو حذف مستخدمين فعليًا.
+// بيسمح للإدارة (admin) وOPM بإضافة أو حذف مستخدمين فعليًا (OPM مش بيتعامل مع حسابات الإدارة).
 // طريقة التركيب: زي بالظبط ai-assistant:
 // 1) Supabase → Edge Functions → Create a new function
 // 2) الاسم بالظبط: admin-users
@@ -34,10 +34,12 @@ Deno.serve(async (req) => {
     if (userErr || !userData?.user) {
       return json({ error: 'Unauthorized' }, 401, corsHeaders);
     }
-    const { data: profile } = await anonClient.from('profiles').select('role').eq('id', userData.user.id).maybeSingle();
-    if (!profile || profile.role !== 'admin') {
+    const { data: profile } = await anonClient.from('profiles').select('role,active').eq('id', userData.user.id).maybeSingle();
+    // الإدارة وOPM بس — وOPM مايقدرش ينشئ أو يحذف حساب إدارة
+    if (!profile || profile.active === false || !['admin', 'opm'].includes(profile.role)) {
       return json({ error: 'Admins only' }, 403, corsHeaders);
     }
+    const callerIsAdmin = profile.role === 'admin';
 
     // 2) نفّذ العملية المطلوبة باستخدام صلاحيات الأدمن الكاملة
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
@@ -46,6 +48,7 @@ Deno.serve(async (req) => {
     if (body.action === 'create') {
       const { email, password, full_name, role, shift, supervisor_type, allowed_locations } = body;
       if (!email || !password || !full_name) return json({ error: 'بيانات ناقصة' }, 400, corsHeaders);
+      if (!callerIsAdmin && role === 'admin') return json({ error: 'إنشاء حساب إدارة للأدمن بس' }, 403, corsHeaders);
 
       const { data: created, error: createErr } = await admin.auth.admin.createUser({
         email, password, email_confirm: true, user_metadata: { full_name },
@@ -67,6 +70,10 @@ Deno.serve(async (req) => {
       const { user_id } = body;
       if (!user_id) return json({ error: 'user_id مطلوب' }, 400, corsHeaders);
       if (user_id === userData.user.id) return json({ error: 'مينفعش تحذف حسابك أنت' }, 400, corsHeaders);
+      if (!callerIsAdmin) {
+        const { data: target } = await admin.from('profiles').select('role').eq('id', user_id).maybeSingle();
+        if (target?.role === 'admin') return json({ error: 'مينفعش تحذف حساب إدارة' }, 403, corsHeaders);
+      }
       const { error: delErr } = await admin.auth.admin.deleteUser(user_id);
       if (delErr) return json({ error: delErr.message }, 400, corsHeaders);
       return json({ ok: true }, 200, corsHeaders);

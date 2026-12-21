@@ -1206,7 +1206,7 @@ let S = {
   modal:null,
   scanCtx:null, confirmCtx:null, stream:null, stopLoop:null, qrTarget:null,
 };
-const ROLE_LABEL = { admin:'الإدارة', opm:'مسئول OPM', fm_dispatcher:'OPM Dispatcher', supervisor:'مشرف HK', hk_manager:'مدير HK', hk_admin:'إداري HK', hk_senior_supervisor:'مشرف أول HK', opm_sv:'مشرف OPM', facade_sv:'Facade Cleaning SV', pest_sv:'Pest Control SV', waste_sv:'Waste Removal SV' };
+const ROLE_LABEL = { admin:'الإدارة', opm:'مسئول OPM', fm_dispatcher:'OPM Dispatcher', supervisor:'مشرف HK', hk_manager:'مدير HK', hk_admin:'إداري HK', hk_senior_supervisor:'مشرف أول HK', opm_sv:'مشرف OPM', facade_sv:'Facade Cleaning SV', pest_sv:'Pest Control SV', waste_sv:'Waste Removal SV' , viewer:'مشاهدة فقط' };
 const SHIFT_LABEL = { morning:'صباحي', evening:'مسائي', both:'الاثنين', emergency:'طوارئ' };
 const STATUS_LABEL = { scheduled:'مجدولة', in_progress:'جاري العمل', completed:'تم الانتهاء', postponed:'تم التأجيل', cancelled:'تم الإلغاء', incomplete:'لم يُنفذ' };
 const CHANNEL_LABEL = { email:'إيميل', cm:'CM', phone:'تليفون', callcenter:'كول سنتر', other:'أخرى' };
@@ -1366,23 +1366,27 @@ async function dbSelect(table, filters){
   if(error){ console.error(table, error); if(error.code!=='ZW_OFFLINE') toast('تعذّر تحديث بيانات "'+table+'" — '+error.message, false); return null; }
   return data||[];
 }
-async function dbInsert(table, rows){ const {error}=await sb.from(table).insert(rows); if(error){ console.error(table,error); toast('حصل خطأ: '+error.message,false); } return !error; }
-async function dbUpdate(table, id, patch){ const {error}=await sb.from(table).update(patch).eq('id',id); if(error){ console.error(table,error); toast('حصل خطأ: '+error.message,false); } return !error; }
+async function dbInsert(table, rows){ if(isViewer()){ toast('حساب مشاهدة فقط — مفيش تعديل',false); return false; } const {error}=await sb.from(table).insert(rows); if(error){ console.error(table,error); toast('حصل خطأ: '+error.message,false); } return !error; }
+async function dbUpdate(table, id, patch){ if(isViewer()){ toast('حساب مشاهدة فقط — مفيش تعديل',false); return false; } const {error}=await sb.from(table).update(patch).eq('id',id); if(error){ console.error(table,error); toast('حصل خطأ: '+error.message,false); } return !error; }
 async function dbDeleteWhere(table, filters){
+  if(isViewer()){ toast('حساب مشاهدة فقط — مفيش تعديل',false); return false; }
   let q = sb.from(table).delete();
   Object.keys(filters).forEach(k=>{ q = q.eq(k, filters[k]); });
   const {error} = await q;
   if(error){ console.error(table,error); toast('حصل خطأ: '+error.message,false); }
   return !error;
 }
-async function dbDelete(table, id){ const {error}=await sb.from(table).delete().eq('id',id); if(error){ console.error(table,error); toast('حصل خطأ: '+error.message,false); } return !error; }
+async function dbDelete(table, id){ if(isViewer()){ toast('حساب مشاهدة فقط — مفيش تعديل',false); return false; } const {error}=await sb.from(table).delete().eq('id',id); if(error){ console.error(table,error); toast('حصل خطأ: '+error.message,false); } return !error; }
 
 /* ============================= AUTH ============================= */
 async function fetchProfile(userId){
   const {data,error} = await sb.from('profiles').select('*').eq('id',userId).maybeSingle();
   if(error){ console.error(error); return null; }
+  // حساب "مشاهدة فقط": بيشوف كل شاشات الإدارة، والسيرفر بيمنع أي تعديل (trigger) — العميل بيعامله كأدمن في العرض بس
+  if(data && data.role==='viewer') return Object.assign({}, data, { role:'admin', _viewer:true });
   return data;
 }
+function isViewer(){ return !!(S.profile && S.profile._viewer); }
 async function fnAuthToken(force){
   try{
     if(force){ const {data,error}=await sb.auth.refreshSession(); if(!error && data && data.session){ S.session=data.session; return data.session.access_token; } }
@@ -1601,7 +1605,13 @@ async function setTestMode(minutes){
   await loadTestMode(); render(); toast(minutes>0?'وضع التجربة شغّال — كل الأقفال مفتوحة لمدة '+minutes+' دقيقة':'وضع التجربة اتقفل — الأقفال رجعت',true);
 }
 let _testTimer=null;
+function viewerBanner(){
+  let el=document.getElementById('viewer-banner');
+  if(isViewer() && S.session){ if(!el){ el=document.createElement('div'); el.id='viewer-banner'; el.style.cssText='position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9000;background:#2F6B8C;color:#fff;font-weight:800;font-size:12px;padding:5px 12px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.3);direction:rtl;pointer-events:none;'; el.textContent='👁 حساب مشاهدة فقط'; document.body.appendChild(el); } }
+  else if(el) el.remove();
+}
 function testBannerTick(){
+  viewerBanner();
   let el=document.getElementById('test-banner');
   if(testOn()){
     const left=Math.max(0,Math.floor((S.testUntil-Date.now())/1000));
@@ -1614,7 +1624,7 @@ function renderGreeting(){
   const hr=Math.floor(cairoMinutes()/60);
   const greet = hr<12 ? 'صباح الخير' : 'مساء الخير';
   const nm = myName();
-  return `<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span style="font-weight:900;font-size:14.5px;">${greet} يا ${esc(nm)} 👋</span><span style="font-size:12px;color:var(--text-dim);">${esc(fmtDate(S.today))}</span>${(SITE!=='zec' && S.profile && (S.profile.role==='admin'||S.profile.role==='opm'))?(testOn()?`<button class="ghost-btn" data-testmode="0">⏹ إيقاف وضع التجربة</button>`:`<button class="ghost-btn" data-testmode="60">🧪 وضع التجربة (ساعة)</button>`):''}</div>`;
+  return `<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span style="font-weight:900;font-size:14.5px;">${greet} يا ${esc(nm)} 👋</span><span style="font-size:12px;color:var(--text-dim);">${esc(fmtDate(S.today))}</span>${(SITE!=='zec' && S.profile && !isViewer() && (S.profile.role==='admin'||S.profile.role==='opm'))?(testOn()?`<button class="ghost-btn" data-testmode="0">⏹ إيقاف وضع التجربة</button>`:`<button class="ghost-btn" data-testmode="60">🧪 وضع التجربة (ساعة)</button>`):''}</div>`;
 }
 function zoneById(id){ return (S.hkZones||[]).find(z=>z.id===id)||null; }
 function zoneOfList(listId){ const x=(S.zoneTasks||[]).find(t=>t.list_id===listId); return x? zoneById(x.zone_id):null; }
@@ -1770,7 +1780,8 @@ function navDrawerHtml(tabs){
   return g.top.map(navTabBtn(20,false)).join('') + g.secs.map(sec=>`<div class="nav-h" data-no-i18n>${esc(sec.label)}</div>${sec.children.map(navTabBtn(20,true)).join('')}`).join('') + g.rest.map(navTabBtn(20,false)).join('');
 }
 function tabsForRole(role){
-  const all=tabsForRoleBase(role);
+  let all=tabsForRoleBase(role);
+  if(isViewer() && role==='admin') all=all.filter(t=>t[0]!=='adminpanel');
   if(SITE==='zec') return all.filter(t=>SITE_TABS.zec.includes(t[0]));
   return all.filter(t=>!['facade','fscaff','fverify'].includes(t[0]));   // Residential: من غير نظافة الواجهات
 }
@@ -3018,7 +3029,7 @@ function renderTopbar(){
         ${unread?`<span id="bell-badge" style="position:absolute;top:-3px;left:-3px;background:var(--coral);color:#fff;font-size:9px;font-weight:900;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;">${unread>9?'9+':unread}</span>`:''}
       </button>
       ${S.bellOpen? renderBellDropdown() : ''}
-      <span class="role-badge">${esc(ROLE_LABEL[S.profile.role]||S.profile.role)}</span>
+      <span class="role-badge">${esc(isViewer()?ROLE_LABEL.viewer:(ROLE_LABEL[S.profile.role]||S.profile.role))}</span>
       <span class="tb-name" style="font-size:12px;color:#BCD6F4;">${esc(myName())}</span>
       <button id="logout-btn" style="border:none;background:rgba(255,255,255,.08);color:#C6D9F0;width:32px;height:32px;border-radius:9px;">${ICON.x(13)}</button>
     </div>
@@ -7390,7 +7401,7 @@ function bindUserQrModal(){
 const EMERGENCY_TYPES = ['حريق','تسريب مياه','انقطاع كهرباء','عطل أسانسير','حادث / إصابة','مشكلة أمنية','أخرى'];
 function composeEmergencyMessage(type, location, details){
   const who = myName();
-  const role = (S.profile && (ROLE_LABEL[S.profile.role]||S.profile.role)) || '';
+  const role = (S.profile && (isViewer()?ROLE_LABEL.viewer:(ROLE_LABEL[S.profile.role]||S.profile.role))) || '';
   const when = new Date().toLocaleString((LANG==='en'?'en-GB':'ar-EG'),{ dateStyle:'medium', timeStyle:'short', timeZone:'Africa/Cairo' });
   return `🚨 *حالة طوارئ* 🚨\nالنوع: ${type}\nالموقع: ${location}\nالمطلوب / التفاصيل: ${details}\nبواسطة: ${who} (${role})\nالوقت: ${when}\n\nبرجاء اتخاذ اللازم.`;
 }
@@ -8996,6 +9007,7 @@ async function bootApp(){
     return;
   }
   if(SITE!=='zec') await loadTestMode(); else S.testUntil=0;
+  viewerBanner();
   await loadRoleData();
   render();
   try{ ZW.flush(); }catch(e){}
@@ -9327,7 +9339,7 @@ function renderBottomNav(tabs){
 function renderDrawer(tabs){
   return `<div class="drawer-bg" id="drawer-bg"></div>
   <aside class="drawer" id="drawer">
-    <div class="drawer-head"><div><div style="font-weight:900;font-size:15px;">${esc(myName())}</div><div style="font-size:12px;opacity:.85;margin-top:2px;">${esc(ROLE_LABEL[S.profile.role]||'')}</div></div><button id="drawer-close" class="tb-menu" style="display:inline-flex;">✕</button></div>
+    <div class="drawer-head"><div><div style="font-weight:900;font-size:15px;">${esc(myName())}</div><div style="font-size:12px;opacity:.85;margin-top:2px;">${esc(isViewer()?ROLE_LABEL.viewer:(ROLE_LABEL[S.profile.role]||''))}</div></div><button id="drawer-close" class="tb-menu" style="display:inline-flex;">✕</button></div>
     <div class="drawer-list">${navDrawerHtml(tabs)}</div>
     <div class="drawer-foot"><div style="display:flex;gap:8px;justify-content:center;margin-bottom:10px;">${ctlButtons()}</div><button class="ghost-btn danger" id="drawer-logout" style="width:100%;justify-content:center;">تسجيل الخروج</button></div>
   </aside>`;

@@ -1630,7 +1630,7 @@ function testBannerTick(){
     if(!el){ el=document.createElement('div'); el.id='test-banner'; el.style.cssText='position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:9000;background:#B7791F;color:#fff;font-weight:800;font-size:12.5px;padding:7px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.35);direction:rtl;pointer-events:none;'; document.body.appendChild(el); }
     el.textContent='🧪 وضع التجربة — كل الأقفال مفتوحة · فاضل '+fmtCountdown(left);
   } else if(el){ el.remove(); if(S.session && !S.modal && !hasUnsavedInput()) render(); }
-  if(!_testTimer){ _testTimer=setInterval(()=>{ if(S.session) testBannerTick(); },1000); setInterval(()=>{ if(S.session) loadTestMode(); },60000); }
+  if(!_testTimer){ _testTimer=setInterval(()=>{ if(S.session) testBannerTick(); },1000); setInterval(()=>{ if(S.session && document.visibilityState==='visible') loadTestMode(); },300000); }
 }
 function renderGreeting(){
   const hr=Math.floor(cairoMinutes()/60);
@@ -2042,7 +2042,7 @@ function fvSecondTick(){
   const ses=S.verify.session; fvSecs++;
   if(ses&&ses.status==='calling'&&fvLeftMs()<=0&&fvSecs%5===0) verifyTick(true);
 }
-(function fvSched(){ const st=S.verify&&S.verify.session&&S.verify.session.status; const ms= st==='calling'?12000 : S.tab==='verify'?30000 : (S.profile&&S.profile.role==='supervisor'?90000:180000); setTimeout(async()=>{ try{ await verifyTick(); }catch(e){} fvSched(); },ms); })(); setInterval(fvSecondTick,1000); setTimeout(()=>verifyTick(true),4000);
+(function fvSched(){ const st=S.verify&&S.verify.session&&S.verify.session.status; const ms= st==='calling'?12000 : S.tab==='verify'?30000 : (S.profile&&S.profile.role==='supervisor'?150000:300000); setTimeout(async()=>{ try{ await verifyTick(); }catch(e){} fvSched(); },ms); })(); setInterval(fvSecondTick,1000); setTimeout(()=>verifyTick(true),4000);
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') verifyTick(); });
 
 /* ---- alarm (supervisor): loud + vibrating until tapped ---- */
@@ -7287,7 +7287,7 @@ function startUrgentPoll(){
   if(urgentPollStarted) return; urgentPollStarted=true;
   (S.urgent||[]).forEach(t=>S.seenUrgent.add(t.id)); S.urgentSig=urgentSignature();
   setInterval(async ()=>{
-    if(!S.session||!S.profile||!urgentRoles().includes(S.profile.role)) return;
+    if(!S.session||!S.profile||document.visibilityState!=='visible'||!urgentRoles().includes(S.profile.role)) return;
     if(!(await loadUrgent())) return;
     let fresh=0;
     urgentVisible().forEach(t=>{
@@ -7298,7 +7298,7 @@ function startUrgentPoll(){
     });
     const sig=urgentSignature();
     if((fresh || sig!==S.urgentSig) && document.visibilityState==='visible' && !S.modal && !hasUnsavedInput()){ S.urgentSig=sig; render(); }
-  },120000);
+  },240000);
 }
 
 /* ============================= LOCATIONS (admin) ============================= */
@@ -9191,7 +9191,7 @@ function startExtraPoll(){
     if(sig===S._pendSig) return; S._pendSig=sig;
     await loadOrders(); await loadAttEditReqs();
     if(!S.modal && !hasUnsavedInput()) render();
-  }, 120000);
+  }, 240000);
 }
 /* ============================= v5: notifications (mandatory permission + targeted server notifications + web push) ============================= */
 // المفتاح العام لـ Web Push (VAPID). لو فاضي: الإشعارات بتشتغل والتطبيق مفتوح بس.
@@ -9283,7 +9283,7 @@ async function notifProbe(){
     if(sig===S._ntfProbe) return; S._ntfProbe=sig; await loadNotifications(false);
   }catch(e){}
 }
-function startNotifPoll(){ if(notifPollStarted) return; notifPollStarted=true; setInterval(notifProbe,90000); }
+function startNotifPoll(){ if(notifPollStarted) return; notifPollStarted=true; setInterval(notifProbe,180000); }
 let distPollStarted=false;
 function startDistPoll(){
   if(distPollStarted) return; distPollStarted=true;
@@ -9298,7 +9298,7 @@ function startDistPoll(){
     if(['supervisor','hk_senior_supervisor'].includes(S.profile.role)){ try{ await refreshTodayTasks(); }catch(e){} }
     if(S.profile.role==='supervisor'){ try{ await loadDeliveries(); await loadOrders(); await loadSideSvc(); }catch(e){} }
     if(!S.modal && !hasUnsavedInput()) render();
-  },90000);
+  },180000);
 }
 if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('message', e=>{

@@ -839,6 +839,8 @@ window.oraFxBad=async function(msg){try{var c=document.querySelector('.login-car
 <script>
 /* ============================= SITE (Residential / ZEC Operations) ============================= */
 // كل قسم له قاعدة بيانات Supabase منفصلة (يوزرات وبيانات منفصلة). الاختيار بيتحفظ لجلسة التبويب بس، فكل ما تفتح النظام تلاقي شاشة الاختيار.
+// فتح رابط كود QR في تبويب/جهاز جديد: مفيش موقع مختار لسه، فنختاره من الرابط (s=zec أو qz = ZEC، غير كده السكني) بدل ما يقف عند شاشة الاختيار
+try{ const _u=new URLSearchParams(location.search); if((_u.get('qr')||_u.get('qz')) && !sessionStorage.getItem('ze_site')) sessionStorage.setItem('ze_site', (_u.get('qz')||_u.get('s')==='zec') ? 'zec' : 'res'); }catch(e){}
 const SITE=(()=>{ try{ const v=sessionStorage.getItem('ze_site'); return (v==='res'||v==='zec')?v:null; }catch(e){ return null; } })();
 const SITE_SUF = SITE==='zec' ? '_zec' : '';
 const QPFX = SITE==='zec' ? 'zwz_q_' : 'zw_q_';
@@ -1465,7 +1467,7 @@ async function doSignOut(){
 }
 
 /* ============================= QR LOGIN (optional extra — password login still works) ============================= */
-function qrUrl(token){ return location.origin+location.pathname+'?qr='+token; }
+function qrUrl(token){ return location.origin+location.pathname+'?qr='+token+(SITE==='zec'?'&s=zec':''); }
 function parseQrToken(text){
   const t=(text||'').trim();
   try{ const u=new URL(t); const q=u.searchParams.get('qr'); if(q && /^[a-f0-9]{64}$/i.test(q)) return q.toLowerCase(); }catch(e){}

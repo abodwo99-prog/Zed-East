@@ -1589,11 +1589,32 @@ function shownName(id){ return shownNameRaw(id)||'بدون اسم'; }
 const cleanStored=v=>{ v=String(v==null?'':v); return GENERIC_SV.test(v)?'':v; };
 function plainName(id){ return userName(id)||'بدون اسم'; }
 function myName(){ const me=S.session&&S.session.user&&S.session.user.id; const r=me?shownNameRaw(me):''; if(r) return r; const f=(S.profile&&S.profile.full_name)||''; return GENERIC_SV.test(f)?'':f; }
+/* ===== وضع التجربة: كل الأقفال الزمنية مفتوحة لفترة محددة (ساعة) وبعدها ترجع تلقائي — الوقت محفوظ على السيرفر (جدول test_mode) ===== */
+function testOn(){ return !!S.testUntil && Date.now()<S.testUntil; }
+async function loadTestMode(){
+  try{ const {data,error}=await sb.from('test_mode').select('until').eq('id',1).maybeSingle(); S.testUntil=(!error&&data&&data.until)?Date.parse(data.until):0; }catch(e){ S.testUntil=0; }
+  testBannerTick();
+}
+async function setTestMode(minutes){
+  const {error}=await sb.rpc('set_test_mode',{ p_minutes:minutes });
+  if(error){ toast('تعذّر: '+error.message,false); return; }
+  await loadTestMode(); render(); toast(minutes>0?'وضع التجربة شغّال — كل الأقفال مفتوحة لمدة '+minutes+' دقيقة':'وضع التجربة اتقفل — الأقفال رجعت',true);
+}
+let _testTimer=null;
+function testBannerTick(){
+  let el=document.getElementById('test-banner');
+  if(testOn()){
+    const left=Math.max(0,Math.floor((S.testUntil-Date.now())/1000));
+    if(!el){ el=document.createElement('div'); el.id='test-banner'; el.style.cssText='position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:9000;background:#B7791F;color:#fff;font-weight:800;font-size:12.5px;padding:7px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.35);direction:rtl;pointer-events:none;'; document.body.appendChild(el); }
+    el.textContent='🧪 وضع التجربة — كل الأقفال مفتوحة · فاضل '+fmtCountdown(left);
+  } else if(el){ el.remove(); if(S.session && !S.modal && !hasUnsavedInput()) render(); }
+  if(!_testTimer){ _testTimer=setInterval(()=>{ if(S.session) testBannerTick(); },1000); setInterval(()=>{ if(S.session) loadTestMode(); },60000); }
+}
 function renderGreeting(){
   const hr=Math.floor(cairoMinutes()/60);
   const greet = hr<12 ? 'صباح الخير' : 'مساء الخير';
   const nm = myName();
-  return `<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span style="font-weight:900;font-size:14.5px;">${greet} يا ${esc(nm)} 👋</span><span style="font-size:12px;color:var(--text-dim);">${esc(fmtDate(S.today))}</span></div>`;
+  return `<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span style="font-weight:900;font-size:14.5px;">${greet} يا ${esc(nm)} 👋</span><span style="font-size:12px;color:var(--text-dim);">${esc(fmtDate(S.today))}</span>${(SITE!=='zec' && S.profile && (S.profile.role==='admin'||S.profile.role==='opm'))?(testOn()?`<button class="ghost-btn" data-testmode="0">⏹ إيقاف وضع التجربة</button>`:`<button class="ghost-btn" data-testmode="60">🧪 وضع التجربة (ساعة)</button>`):''}</div>`;
 }
 function zoneById(id){ return (S.hkZones||[]).find(z=>z.id===id)||null; }
 function zoneOfList(listId){ const x=(S.zoneTasks||[]).find(t=>t.list_id===listId); return x? zoneById(x.zone_id):null; }
@@ -1642,6 +1663,7 @@ function taskWindowState(l,run){
   return w;
 }
 function taskWindowStateBase(l){
+  if(testOn()) return { state:'open', secs:null };
   const o=hhmmToMin(l.open_time), c=hhmmToMin(l.close_time);
   if(o==null && c==null) return { state:'open', secs:null };
   const now=cairoMinutes()*60 + new Date().getSeconds();
@@ -1960,7 +1982,7 @@ function fvRepCardHtml(){
 function fvAdm(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'; }
 function fvCairoMin(){ const p=new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date()); const g=k=>+(p.find(x=>x.type===k)||{}).value||0; return (g('hour')%24)*60+g('minute'); }
 const FV_ENROL_CUTOFF_MIN=10*60; // تسجيل الوجوه الصباحي بيقفل 10:00 ص بتوقيت القاهرة (الأدمن وOPM مستثنيين)
-function fvEnrolOpen(){ return fvAdm() || fvCairoMin()<FV_ENROL_CUTOFF_MIN; }
+function fvEnrolOpen(){ return fvAdm() || testOn() || fvCairoMin()<FV_ENROL_CUTOFF_MIN; }
 function fvStaff(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'||r==='hk_manager'; }
 function fvMyCheck(){ const v=S.verify; if(!S.session||!v.session) return null; return (v.checks||[]).find(c=>c.supervisor_id===S.session.user.id)||null; }
 function fvLeftMs(){ const d=S.verify.session&&S.verify.session.call_deadline; return d? new Date(d).getTime()-Date.now() : 0; }
@@ -2924,6 +2946,7 @@ function i18nApply(){
 
 if(LANG==='en'){ i18nApply(); }
 
+document.addEventListener('click',e=>{ const t=e.target.closest&&e.target.closest('[data-testmode]'); if(t){ e.preventDefault(); const m=+t.dataset.testmode; if(m>0 && !confirm('هتفتح كل الأقفال الزمنية (حضور، توزيع، تصوير الوجوه، نوافذ المهام) لمدة ساعة، وبعدها ترجع لوحدها. الأعمال اللي تتسجل في التجربة بتفضل في النظام. متأكد؟')) return; setTestMode(m); return; } });
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-ctl]'); if(!b) return; e.preventDefault(); e.stopPropagation(); if(b.dataset.ctl==='theme') setTheme(curTheme()==='dark'?'light':'dark'); else setLang(LANG==='en'?'ar':'en'); },true);
 function renderLauncher(){
   const card=(id,icon,t1,t2)=>`<button type="button" class="site-card" data-site="${id}"><span class="site-ico">${icon}</span><span class="site-t1">${t1}</span><span class="site-t2">${t2}</span></button>`;
@@ -5515,7 +5538,7 @@ function windowGate(sh, what){
   if(r==='admin'||r==='opm'){ toast(what+' الوردية '+PRES_WINDOWS[sh].name+' مقفول على المستخدمين — إنت (الإدارة) بتعدّل برغم الإقفال',true); return true; }
   toast(what+' الوردية '+PRES_WINDOWS[sh].name+' مقفول دلوقتي',false); return false;
 }
-function presWindowState(sh){ const w=PRES_WINDOWS[sh], t=cairoMinutes(); return t<w.from ? 'before' : (t>=w.to ? 'closed' : 'open'); }
+function presWindowState(sh){ if(testOn()) return 'open'; const w=PRES_WINDOWS[sh], t=cairoMinutes(); return t<w.from ? 'before' : (t>=w.to ? 'closed' : 'open'); }
 function presCanEdit(sh){ const r=S.profile.role; return r==='admin'||r==='opm'||presWindowState(sh)==='open'; }
 function presWindowBadge(sh){
   const w=PRES_WINDOWS[sh], st=presWindowState(sh); const adm=S.profile && (S.profile.role==='admin'||S.profile.role==='opm');
@@ -8939,6 +8962,7 @@ async function bootApp(){
     render();
     return;
   }
+  if(SITE!=='zec') await loadTestMode(); else S.testUntil=0;
   await loadRoleData();
   render();
   try{ ZW.flush(); }catch(e){}

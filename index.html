@@ -3622,17 +3622,25 @@ function renderOrgChart(){
       const units=sups.filter(v=>v.scope==='units');
       const general=sups.filter(v=>v.scope!=='units');
       cols=[];
+      if(hasSeniors() && seniors.length) cols.push(col(`<div style="${box('var(--amber-light)','var(--amber)','var(--amber)')}">⭐ مشرف أول المسائية<span style="font-weight:500;font-size:10.5px;">بينفّذ كل مهام الوردية ويعتمدها بنفسه</span></div>`, seniors.map(v=>`<div style="${box('var(--sand)','var(--text)','var(--line)')}font-size:11.5px;">⭐ ${esc(shownName(v.user_id))}</div>`)));
       if(general.length) cols.push(col(`<div style="${box('var(--mint-light)','var(--mint)','var(--mint)')}">🧹 مشرفو المسائية<span style="font-weight:500;font-size:10.5px;">كل المهام المجدولة نازلة عليهم</span></div>`, general.map(v=>supBox(v.user_id,sh,''))));
       if(units.length) cols.push(col(`<div style="${box('var(--blue-light)','var(--blue)','var(--blue)')}">🔑 مشرفو وحدات</div>`, units.map(v=>supBox(v.user_id,sh,''))));
     } else {
     // مفيش مشرف أول في العرض: مدير الموقع ← الزون ← المشرفين
-    const zoneIds=[...new Set(sups.flatMap(v=>asgAll(v.user_id)).filter(a=>a&&a.kind==='zone').map(a=>a.zone_id))];
-    cols=zoneIds.map(zid=>{
+    const seniorZ=new Set();
+    cols=[];
+    if(hasSeniors()) seniors.forEach(sp=>{
+      const zs=(S.zoneAssign||[]).filter(x=>x.shift===sh && x.senior_id===sp.user_id).map(x=>x.zone_id); zs.forEach(z=>seniorZ.add(z));
+      const mem=sups.filter(v=>asgAll(v.user_id).some(a=>a.kind==='zone' && zs.includes(a.zone_id))); mem.forEach(v=>used.add(v.user_id));
+      cols.push(col(`<div style="${box('var(--amber-light)','var(--amber)','var(--amber)')}">⭐ ${esc(shownName(sp.user_id))}<span style="font-weight:500;font-size:10.5px;">${zs.length? zs.map(z=>{ const zz=zoneById(z); return zz?esc(zz.name):''; }).filter(Boolean).join(' + ') : 'لسه ما اتحددلوش زون'}</span></div>`, mem.map(v=>supBox(v.user_id,sh,''))));
+    });
+    const zoneIds=[...new Set(sups.flatMap(v=>asgAll(v.user_id)).filter(a=>a&&a.kind==='zone' && !seniorZ.has(a.zone_id)).map(a=>a.zone_id))];
+    cols=cols.concat(zoneIds.map(zid=>{
       const z=zoneById(zid);
       const mem=sups.filter(v=>asgAll(v.user_id).some(a=>a.kind==='zone' && a.zone_id===zid));
       mem.forEach(v=>used.add(v.user_id));
       return col(`<div style="${box('var(--paper)','var(--ink)','var(--mint)')}">📍 ${z?esc(z.name):'زون'}</div>`, mem.map(v=>supBox(v.user_id,sh,'')));
-    });
+    }));
     const units=sups.filter(v=>{ const as=asgAll(v.user_id); return as.length && !as.some(a=>a.kind==='zone') && as.some(a=>a.kind==='units'); }); units.forEach(v=>used.add(v.user_id));
     if(units.length) cols.push(col(`<div style="${box('var(--blue-light)','var(--blue)','var(--blue)')}">🔑 مشرفو وحدات</div>`, units.map(v=>supBox(v.user_id,sh,''))));
     const rest=sups.filter(v=>!used.has(v.user_id));
@@ -5171,7 +5179,7 @@ function renderSupTaskLists(shift){
         ${items.length? items.map(it=>{ const ok=taskItemDone(run,it.id); return `<label style="display:flex;gap:10px;align-items:center;padding:10px 6px;border-bottom:1px dashed var(--line);${ok?'background:var(--mint-light);':''}"><input type="checkbox" data-ti-check="${run.id}|${it.id}" ${ok?'checked':''} ${frozen?'disabled':''} style="width:20px;height:20px;flex-shrink:0;"><span style="flex:1;font-size:13.5px;${ok?'color:var(--text-dim);text-decoration:line-through;':''}">${esc(it.name)}</span></label>`; }).join('') : '<p style="color:var(--text-dim);font-size:13px;">القائمة لسه فاضية.</p>'}
         ${taskWhoHtml(run)}
         ${locked? `<div style="font-size:12px;color:var(--mint);text-align:center;padding:10px 0 0;">${ICON.check(13)} تم اعتمادها من المشرف الأول</div>`
-          : `<button class="${run.supervisor_marked_done?'ghost-btn':'primary-btn'}" style="width:100%;justify-content:center;margin-top:10px;" data-tl-mark="${run.id}" data-marked="${run.supervisor_marked_done?'1':'0'}" ${(!winOpen && !canOverrideClosed())?'disabled':''}>${run.supervisor_marked_done? ICON.check(13)+' تم الانتهاء ✓ (بانتظار اعتماد المشرف الأول) — دوس للتراجع' : 'تم الانتهاء من القائمة'}</button>`}
+          : `<button class="${run.supervisor_marked_done?'ghost-btn':'primary-btn'}" style="width:100%;justify-content:center;margin-top:10px;" data-tl-mark="${run.id}" data-marked="${run.supervisor_marked_done?'1':'0'}" ${(!winOpen && !canOverrideClosed())?'disabled':''}>${run.supervisor_marked_done? ICON.check(13)+' تم الانتهاء ✓ (بانتظار اعتماد المشرف الأول) — دوس للتراجع' : 'تم الانتهاء من القائمة'}</button>${(S.profile.role==='hk_senior_supervisor' && run.supervisor_marked_done)?`<button class="primary-btn" style="width:100%;justify-content:center;margin-top:8px;" data-scan-task="${run.id}">✅ اعتماد القائمة — امسح كودها</button>`:''}`}
       </div>
     </details>`;
   }).join('');
@@ -7779,6 +7787,7 @@ function renderSupervisorTodayBase(){
   return html;
 }
 function bindSupervisorToday(){
+  bindTaskReviewControls();
   document.querySelectorAll('[data-fv-open]').forEach(b=>b.onclick=()=>{ S.tab='verify'; render(); });
   document.querySelectorAll('[data-view-notes]').forEach(b=>b.onclick=()=>{ S.modal={type:'viewUnitNotes', id:b.dataset.viewNotes}; render(); });
   const rb=document.getElementById('refresh-my-locs');
@@ -7819,7 +7828,7 @@ function bindSupervisorToday(){
     if(await dbUpdate('task_runs', b.dataset.tlMark, patch)){
       const r=S.taskRuns.find(x=>x.id===b.dataset.tlMark); if(r) Object.assign(r,patch);
       const y=window.scrollY; render(); window.scrollTo(0,y);
-      toast(nowMarked? 'تم الإلغاء' : 'تمام، هتظهر للمشرف الأول عشان يعتمدها', true);
+      toast(nowMarked? 'تم الإلغاء' : (S.profile.role==='hk_senior_supervisor'? 'تمام — دوس "اعتماد القائمة" وامسح كودها' : 'تمام، هتظهر للمشرف الأول عشان يعتمدها'), true);
     } else { b.disabled=false; }
   });
 }

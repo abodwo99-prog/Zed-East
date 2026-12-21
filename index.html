@@ -1382,8 +1382,8 @@ async function dbDelete(table, id){ if(isViewer()){ toast('حساب مشاهدة
 async function fetchProfile(userId){
   const {data,error} = await sb.from('profiles').select('*').eq('id',userId).maybeSingle();
   if(error){ console.error(error); return null; }
-  // حساب "مشاهدة فقط": بيشوف كل شاشات الإدارة، والسيرفر بيمنع أي تعديل (trigger) — العميل بيعامله كأدمن في العرض بس
-  if(data && data.role==='viewer') return Object.assign({}, data, { role:'admin', _viewer:true });
+  // حساب "مشاهدة فقط": بيشوف نفس شاشات مدير HK وإداري HK، والسيرفر بيمنع أي تعديل (trigger) — العميل بيعامله كمدير HK في العرض بس
+  if(data && data.role==='viewer') return Object.assign({}, data, { role:'hk_manager', _viewer:true });
   return data;
 }
 function isViewer(){ return !!(S.profile && S.profile._viewer); }
@@ -1605,6 +1605,18 @@ async function setTestMode(minutes){
   await loadTestMode(); render(); toast(minutes>0?'وضع التجربة شغّال — كل الأقفال مفتوحة لمدة '+minutes+' دقيقة':'وضع التجربة اتقفل — الأقفال رجعت',true);
 }
 let _testTimer=null;
+// مشاهدة فقط: قفل كل خانات الإدخال وإخفاء أزرار الحفظ/الحذف بعد كل رسم للشاشة (والسيرفر بيمنع التعديل برضه)
+function viewerLock(){
+  const root=document.getElementById('app'); if(!root) return;
+  root.querySelectorAll('select,textarea,input').forEach(el=>{
+    const ty=(el.getAttribute('type')||'text').toLowerCase();
+    if(['date','month','search','button','submit','hidden','file'].includes(ty)) return;
+    if(el.closest('.gate,.auth-card')) return;
+    el.disabled=true;
+  });
+  root.querySelectorAll('button.primary-btn[id], [data-save-presence], button.danger, button.ghost-btn.danger, [id="m-save"], [data-task-assign]').forEach(b=>{ if(b.tagName==='SELECT'){ b.disabled=true; } else b.style.display='none'; });
+}
+(function(){ const _r=render; render=function(){ const out=_r.apply(this,arguments); try{ if(isViewer()) viewerLock(); }catch(e){} return out; }; })();
 function viewerBanner(){
   let el=document.getElementById('viewer-banner');
   if(isViewer() && S.session){ if(!el){ el=document.createElement('div'); el.id='viewer-banner'; el.style.cssText='position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9000;background:#2F6B8C;color:#fff;font-weight:800;font-size:12px;padding:5px 12px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.3);direction:rtl;pointer-events:none;'; el.textContent='👁 حساب مشاهدة فقط'; document.body.appendChild(el); } }
@@ -1781,7 +1793,6 @@ function navDrawerHtml(tabs){
 }
 function tabsForRole(role){
   let all=tabsForRoleBase(role);
-  if(isViewer() && role==='admin') all=all.filter(t=>t[0]!=='adminpanel');
   if(SITE==='zec') return all.filter(t=>SITE_TABS.zec.includes(t[0]));
   return all.filter(t=>!['facade','fscaff','fverify'].includes(t[0]));   // Residential: من غير نظافة الواجهات
 }
@@ -5490,7 +5501,7 @@ function renderDistribution(){
   let html='';
   const isTop = role==='admin'||role==='opm';
   if(isTop||role==='hk_manager') html += renderManagerSection() + renderAssignmentSection() + renderManagerTaskAssign();
-  if(isTop||role==='hk_admin') html += renderPresenceSection();
+  if(isTop||role==='hk_admin'||isViewer()) html += renderPresenceSection();
   if(role==='hk_senior_supervisor') html += renderSeniorZoneSection();
   if(isTop||role==='hk_manager'||role==='hk_senior_supervisor') html += renderSeniorSection();
   if(isTop||['hk_manager','hk_admin','hk_senior_supervisor'].includes(role)) html += renderWorkerCountsView();

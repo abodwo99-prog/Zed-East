@@ -6892,7 +6892,7 @@ function psNowMinutes(){ const p=new Intl.DateTimeFormat('en-GB',{ timeZone:'Afr
 function psMin(t){ const m=String(t).match(/^(\d{1,2}):(\d{2})/); return m? parseInt(m[1],10)*60+parseInt(m[2],10) : 0; }
 function renderPestSched(){
   const role=S.profile.role; const isMgr=role==='admin'||role==='opm';
-  if(!(isMgr||role==='pest_sv')) return '';
+  if(!(isMgr||role==='pest_sv'||role==='opm_sv')) return '';
   const title='<div class="section-title"><h2>جدول مكافحة الحشرات اليومي</h2></div>';
   if(!S.pestSchedLoaded){
     if(!psLoading){ psLoading=true; loadPestSched().then(()=>{ psLoading=false; render(); }); }
@@ -6902,7 +6902,7 @@ function renderPestSched(){
     return title+`<div class="card"><p style="font-size:13px;color:var(--text-dim);line-height:1.8;margin:0 0 10px;">الجدول الأسبوعي للمرحلتين لسه ما اتحمّلش.</p>${isMgr?'<button class="primary-btn" id="ps-seed">📥 تحميل جدول المرحلتين (E1 + E2)</button>':''}</div>`;
   }
   const phase=S.pestSchedPhase; const date=S.pestSchedDate||S.today; const wd=psWeekdayOf(date);
-  const canTick=(date===S.today)||isMgr;
+  const canTick=role==='opm_sv'?false:((date===S.today)||isMgr);
   const {start}=psWeekRange();
   const toolbar=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
       ${['E1','E2'].map(p=>`<button class="${phase===p?'primary-btn':'ghost-btn'}" data-ps-phase="${p}">${PS_PHASE_LABEL[p]}</button>`).join('')}

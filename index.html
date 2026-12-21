@@ -1794,7 +1794,7 @@ function navDrawerHtml(tabs){
 }
 function tabsForRole(role){
   let all=tabsForRoleBase(role);
-  if(SITE==='zec') return all.filter(t=>SITE_TABS.zec.includes(t[0]));
+  if(SITE==='zec'){ if(role==='hk_senior_supervisor') all=[['today','قائمة اليوم']].concat(all); return all.filter(t=>SITE_TABS.zec.includes(t[0])); }
   return all.filter(t=>!['facade','fscaff','fverify'].includes(t[0]));   // Residential: من غير نظافة الواجهات
 }
 function tabsForRoleBase(role){
@@ -5508,10 +5508,10 @@ function renderDistribution(){
   const role=S.profile.role;
   let html='';
   const isTop = role==='admin'||role==='opm';
-  if(isTop||role==='hk_manager') html += renderManagerSection() + renderAssignmentSection() + renderManagerTaskAssign();
+  if(isTop||role==='hk_manager'||isZecAdm()) html += renderManagerSection() + renderAssignmentSection() + (hasSeniors()?'':renderManagerTaskAssign());
   if(isTop||role==='hk_admin'||role==='hk_manager'||isViewer()) html += renderPresenceSection();
   if(role==='hk_senior_supervisor') html += renderSeniorZoneSection();
-  if(isTop||role==='hk_manager'||role==='hk_senior_supervisor') html += renderSeniorSection();
+  if(isTop||role==='hk_manager'||role==='hk_senior_supervisor'||isZecAdm()) html += renderSeniorSection();
   if(isTop||['hk_manager','hk_admin','hk_senior_supervisor'].includes(role)) html += renderWorkerCountsView();
   if(isTop) html += renderLaborSection();
   return html || `<p style="color:var(--text-dim);">لا توجد شاشة توزيع متاحة لدورك.</p>`;
@@ -5749,7 +5749,9 @@ function bindTasksManager(){ bindTaskReviewControls(); }
 
 /* ============================= v4: zones / assignments / workers / labor ============================= */
 // مفيش مشرفين أوائل في السكني دلوقتي: مدير الموقع بيوزّع المشرفين والمهمات على طول — الواجهة بتتكيّف لوحدها لو فيه مشرف أول فعّال
-function hasSeniors(){ return false; }   // دور المشرف الأول ملغي من عرض التوزيع في السكني
+function hasSeniors(){ return SITE==='zec'; }   // دور المشرف الأول ملغي من عرض التوزيع في السكني فقط؛ النادي (ZEC) فيه مشرفين أوائل
+// النادي: إداري HK بيعمل كل شغل التوزيع (بدء التوزيع، حضور وتوزيع المشرفين، الاعتماد، الحضور اليومي)
+function isZecAdm(){ return SITE==='zec' && !!S.profile && S.profile.role==='hk_admin'; }
 // أسماء المراحل في السكني: الأولى = C3 والثانية = C1 (القيم المخزّنة في الداتا زي ما هي — بنغيّر العرض بس)
 function phName(v){
   const t=String(v==null?'':v).trim();
@@ -5781,7 +5783,7 @@ function renderManagerTaskAssign(){
 }
 function renderAssignmentSection(){
   if(!S.distSession) return '';
-  const isMgr=['hk_manager','admin','opm'].includes(S.profile.role);
+  const isMgr=['hk_manager','admin','opm'].includes(S.profile.role)||isZecAdm();
   const zones=S.hkZones||[];
   const roleOf=id=>((S.users||[]).find(u=>u.id===id)||{}).role;
   const selStyle='border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px;';
@@ -8902,7 +8904,7 @@ document.addEventListener('visibilitychange', async ()=>{
   if(r==='admin'||r==='opm'){ await loadOrders(); await loadAttEditReqs(); checkPendingExtras(true); }
   if(r==='opm_sv'){ await refreshOpmSv(false); return; }
   if(light){ await refreshTodayTasks(); await ensureTodayTaskRuns(); }
-  else if(['admin','opm','hk_manager'].includes(r)){ await loadTaskData(); await ensureTodayTaskRuns(); }
+  else if(['admin','opm','hk_manager'].includes(r)||isZecAdm()){ await loadTaskData(); await ensureTodayTaskRuns(); }
   if(r==='supervisor'){ await loadDeliveries(); await loadOrders(); await loadSideSvc(); }
   if(!S.modal && !hasUnsavedInput()) render();
 });
@@ -8970,7 +8972,7 @@ async function loadRoleData(){
   const isHK = role==='hk_manager'||role==='hk_admin'||role==='hk_senior_supervisor';
   const distRoles = ['admin','opm','hk_manager','hk_admin','hk_senior_supervisor'];
   const isOpmSvR = role==='opm_sv';
-  const wantsTasks = isMgmt || role==='hk_manager' || role==='hk_senior_supervisor' || role==='supervisor' || isOpmSvR;
+  const wantsTasks = isMgmt || role==='hk_manager' || isZecAdm() || role==='hk_senior_supervisor' || role==='supervisor' || isOpmSvR;
   const wantsOpsData = isMgmt || role==='supervisor';
 
   // كل الجلبات المستقلة عن بعضها بتتنفذ في نفس الوقت بدل ما تستنى بعضها

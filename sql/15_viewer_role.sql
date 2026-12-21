@@ -23,11 +23,18 @@ end $$;
 create or replace function public.block_viewer_writes() returns trigger
 language plpgsql security definer set search_path to 'public' as $$
 begin
-  if auth.uid() is not null and exists (select 1 from public.profiles where id = auth.uid() and role = 'viewer') then
+  if auth.uid() is not null and public.is_viewer() then
     raise exception 'حساب مشاهدة فقط — مفيش تعديل';
   end if;
   return coalesce(new, old);
 end $$;
+
+-- دالة SECURITY DEFINER لفحص الدور (لازم، عشان سياسة على جدول profiles مينفعش تقرا من profiles نفسه — بتعمل recursion)
+create or replace function public.is_viewer() returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'viewer')
+$$;
+grant execute on function public.is_viewer() to authenticated;
 
 -- 3) trigger المنع + سياسة القراءة على كل جدول (ما عدا الإشعارات وتسجيل الدخول عشان الحساب يشتغل عادي)
 do $$
@@ -42,7 +49,7 @@ begin
     end if;
     if t.relrowsecurity then
       execute format('drop policy if exists viewer_select on public.%I', t.relname);
-      execute format('create policy viewer_select on public.%I for select to authenticated using (exists (select 1 from public.profiles pr where pr.id = auth.uid() and pr.role = ''viewer''))', t.relname);
+      execute format('create policy viewer_select on public.%I for select to authenticated using (public.is_viewer())', t.relname);
     end if;
   end loop;
 end $$;

@@ -5476,10 +5476,10 @@ function renderDistribution(){
   const role=S.profile.role;
   let html='';
   const isTop = role==='admin'||role==='opm';
-  if(isTop||role==='hk_manager') html += renderManagerSection() + renderAssignmentSection();
+  if(isTop||role==='hk_manager') html += renderManagerSection() + renderAssignmentSection() + renderManagerTaskAssign();
   if(isTop||role==='hk_admin') html += renderPresenceSection();
   if(role==='hk_senior_supervisor') html += renderSeniorZoneSection();
-  if(isTop||role==='hk_senior_supervisor') html += renderSeniorSection();
+  if(isTop||role==='hk_manager'||role==='hk_senior_supervisor') html += renderSeniorSection();
   if(isTop||['hk_manager','hk_admin','hk_senior_supervisor'].includes(role)) html += renderWorkerCountsView();
   if(isTop) html += renderLaborSection();
   return html || `<p style="color:var(--text-dim);">لا توجد شاشة توزيع متاحة لدورك.</p>`;
@@ -5567,7 +5567,7 @@ function renderManagerSection(){
   const block = sh => { const st=stats(sh); return `<div style="margin-top:12px;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:13.5px;">الوردية ${PRES_WINDOWS[sh].name}</b>${presWindowBadge(sh)}</div>
       <div class="stat-row" style="margin:0;">
-        <div class="stat mint"><div class="num">${st.seniors}</div><div class="lbl">مشرفون أوائل حاضرون</div></div>
+        ${hasSeniors()?`<div class="stat mint"><div class="num">${st.seniors}</div><div class="lbl">مشرفون أوائل حاضرون</div></div>`:''}
         <div class="stat blue"><div class="num">${st.units}</div><div class="lbl">مشرفو وحدات حاضرون</div></div>
         <div class="stat amber"><div class="num">${st.general}</div><div class="lbl">مشرفو أماكن عامة حاضرون</div></div>
       </div></div>`; };
@@ -5691,6 +5691,31 @@ function bindTasksManager(){ bindTaskReviewControls(); }
 
 
 /* ============================= v4: zones / assignments / workers / labor ============================= */
+// مفيش مشرفين أوائل في السكني دلوقتي: مدير الموقع بيوزّع المشرفين والمهمات على طول — الواجهة بتتكيّف لوحدها لو فيه مشرف أول فعّال
+function hasSeniors(){ return (S.users||[]).some(u=>u.role==='hk_senior_supervisor' && u.active!==false); }
+function renderManagerTaskAssign(){
+  if(!S.distSession) return '';
+  const roleOf=id=>((S.users||[]).find(u=>u.id===id)||{}).role;
+  const part=sh=>{
+    const sups=(S.presence||[]).filter(p=>p.present===true && (p.shift||'morning')===sh && roleOf(p.user_id)==='supervisor' && ((supAssignOf(p.user_id,sh)||{}).kind!=='units'));
+    const lists=tasksForShift(sh).filter(l=>taskRunOf(l.id));
+    const rows=lists.map(l=>{
+      const run=taskRunOf(l.id); const locked=run.status==='completed';
+      const zt=(S.zoneTasks||[]).find(x=>x.list_id===l.id);
+      const zoneSups=zt? sups.filter(p=>{ const a=supAssignOf(p.user_id,sh); return a && a.kind==='zone' && a.zone_id===zt.zone_id; }) : [];
+      const pool=zoneSups.length? zoneSups : sups;
+      const opts=pool.map(p=>`<option value="${p.user_id}" ${run.assigned_to===p.user_id?'selected':''}>${esc(shownName(p.user_id))}</option>`).join('');
+      const extra=(run.assigned_to && !pool.some(p=>p.user_id===run.assigned_to))? `<option value="${run.assigned_to}" selected>${esc(shownName(run.assigned_to))}</option>` : '';
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap;"><span style="font-size:13px;"><b>${esc(l.name)}</b> ${taskTimerHtml(l)}${zt&&zoneById(zt.zone_id)?` <span class="tag-shift both">${esc(zoneById(zt.zone_id).name)}</span>`:''}</span><select data-task-assign="${run.id}" ${locked?'disabled':''} style="border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px;"><option value="">— لم يتم التوزيع —</option>${opts}${extra}</select></div>`;
+    }).join('');
+    return `<div style="margin-top:12px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:13.5px;">الوردية ${PRES_WINDOWS[sh].name}</b><span style="font-size:12px;color:var(--text-dim);">${sups.length} مشرف حاضر</span></div>${rows||'<p style="font-size:12.5px;color:var(--text-dim);margin:0;">لا توجد مهمات مجدولة النهاردة للوردية دي.</p>'}</div>`;
+  };
+  return `<div class="card" style="margin-bottom:16px;">
+    <h3 style="margin-top:0;">توزيع المهمات على المشرفين</h3>
+    <p style="font-size:11.5px;color:var(--text-dim);margin-top:-6px;line-height:1.8;">اختار المشرف المسؤول عن كل مهمة مجدولة النهاردة. المهمة اللي مش متوزّعة بعد وقت التوزيع بتتحسب في الـ KPI.</p>
+    ${part('morning')}${part('evening')}
+  </div>`;
+}
 function renderAssignmentSection(){
   if(!S.distSession) return '';
   const isMgr=['hk_manager','admin','opm'].includes(S.profile.role);
@@ -5716,11 +5741,11 @@ function renderAssignmentSection(){
       const a=(S.supAssign||[]).find(x=>x.shift===sh && x.supervisor_id===p.user_id);
       const cur=a? (a.kind==='units'?'units':a.zone_id):'';
       const label=a? (a.kind==='units'?'مشرف وحدات':'مشرف أماكن '+((zoneById(a.zone_id)||{}).name||'')) : 'لم يُحدد';
-      const warn=a && a.kind==='zone' && !(S.zoneAssign||[]).some(x=>x.shift===sh && x.zone_id===a.zone_id);
+      const warn=hasSeniors() && a && a.kind==='zone' && !(S.zoneAssign||[]).some(x=>x.shift===sh && x.zone_id===a.zone_id);
       return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap;"><span style="font-size:13px;">${esc(shownName(p.user_id))}${warn?' <span style="color:var(--amber);font-size:11px;">(مفيش مشرف أول على الزون ده)</span>':''}</span>${isMgr? `<select data-sup-asg="${sh}|${p.user_id}" style="${selStyle}"><option value="">— لم يُحدد —</option>${zones.map(zz=>`<option value="${zz.id}" ${cur===zz.id?'selected':''}>مشرف أماكن ${esc(zz.name)}</option>`).join('')}<option value="units" ${cur==='units'?'selected':''}>مشرف وحدات</option></select>` : `<b style="font-size:12.5px;">${esc(label)}</b>`}</div>`;
     };
     return `<div style="margin-top:12px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:13.5px;">الوردية ${PRES_WINDOWS[sh].name}</b></div>
-      ${(seniors.length||sups.length)? `<div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;"><div><h4 style="font-size:13px;margin:0 0 4px;">المشرفون الأوائل ← الزون</h4>${seniors.map(senRow).join('')||'<p style="font-size:12px;color:var(--text-dim);">لا يوجد</p>'}</div><div><h4 style="font-size:13px;margin:0 0 4px;">المشرفون ← زون أو وحدات</h4>${sups.map(supRow).join('')||'<p style="font-size:12px;color:var(--text-dim);">لا يوجد</p>'}</div></div>` : '<p style="font-size:12.5px;color:var(--text-dim);margin:4px 0 0;">لسه الإداري ما حضّرش الوردية دي.</p>'}</div>`;
+      ${(seniors.length||sups.length)? `<div class="grid-2" style="display:grid;grid-template-columns:${hasSeniors()?'1fr 1fr':'1fr'};gap:16px;">${hasSeniors()?`<div><h4 style="font-size:13px;margin:0 0 4px;">المشرفون الأوائل ← الزون</h4>${seniors.map(senRow).join('')||'<p style="font-size:12px;color:var(--text-dim);">لا يوجد</p>'}</div>`:''}<div><h4 style="font-size:13px;margin:0 0 4px;">المشرفون ← زون أو وحدات</h4>${sups.map(supRow).join('')||'<p style="font-size:12px;color:var(--text-dim);">لا يوجد</p>'}</div></div>` : '<p style="font-size:12.5px;color:var(--text-dim);margin:4px 0 0;">لسه الإداري ما حضّرش الوردية دي.</p>'}</div>`;
   };
   return `<div class="card" style="margin-bottom:16px;">
     <h3 style="margin-top:0;">تحديد الزونات والمشرفين ${isMgr?'':'<span style="font-size:12px;font-weight:500;color:var(--text-dim);">(عرض فقط — مدير الموقع هو اللي بيحدد)</span>'}</h3>

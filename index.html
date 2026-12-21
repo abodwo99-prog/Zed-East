@@ -2636,7 +2636,7 @@ function fmBuildModel(r,draft){
   r.logs.filter(x=>x.service==='waste'&&inMonth(x.log_date)).forEach(x=>{ const nm=(wl.find(l=>l.id===x.list_id)||{}).name||x.list_name||''; wmap[phaseOf(nm)].add(x.log_date); });
   r.items.filter(i=>i.done&&i.done_at&&wl.some(l=>l.id===i.list_id)).forEach(i=>{ const dd=dateStr(new Date(i.done_at)); if(inMonth(dd)){ const nm=(wl.find(l=>l.id===i.list_id)||{}).name||''; wmap[phaseOf(nm)].add(dd); } });
   (r.wjobs||[]).forEach(j=>{ if(j.date&&inMonth(j.date)) wmap[phaseOf(j.description||'')].add(j.date); });
-  const waste=[{name:'Phase E1',visits:wmap['Phase E1'].size},{name:'Phase E2',visits:wmap['Phase E2'].size}]; if(wmap['Other'].size) waste.push({name:'Other',visits:wmap['Other'].size});
+  const waste=[{name:phName('Phase E1'),visits:wmap['Phase E1'].size},{name:phName('Phase E2'),visits:wmap['Phase E2'].size}]; if(wmap['Other'].size) waste.push({name:'Other',visits:wmap['Other'].size});
   const wasteTotal=waste.reduce((s,w)=>s+w.visits,0);
   // complaints / compliance
   const cmpOf=(a,b)=>{ const l=r.cmp.filter(c=>c.date>=a&&c.date<b); return { recv:l.length, rect:l.filter(c=>c.status==='resolved').length }; };
@@ -3332,7 +3332,7 @@ function renderOpmSvHome(){
   const tasksHtml=P.tasks.map(({r,l})=>{ const left=opmLeftTxt(l); const lr=opmLast('task',r.id);
     return opmCardHtml('task',r.id,esc(l.name),[ `${l.shift==='morning'?'صباحي':l.shift==='evening'?'مسائي':'الاتنين'} — قفل المهمة ${esc(l.close_time||'-')} ${left?'· '+left:''}`, 'المنفّذ: '+(r.assigned_to?nm(r.assigned_to):'مشرفين الزون')+' — اعتمدها: '+(r.verified_by?nm(r.verified_by):'المشرف الأول'), r.date!==today?('تاريخ المهمة: '+esc(r.date)):'', lr&&lr.status==='returned'?('<span style="color:var(--amber);">اترجعت قبل كده وخلصت تاني — آخر ملاحظة: '+esc(lr.note||'')+'</span>'):'' ],'مقبول — معتمد من OPM','مرفوض'); }).join('');
   const missedHtml=P.missed.map(d=>opmCardHtml('task_missed',d.ref_id,esc(d.title||'مهمة'),[d.body?esc(d.body):'','اتوجه للمكان وشوف الوضع الأول وبعدين قرر'],'مطابق — اتقفلت بالوقت وبتتخصم','رفض وإعادة فتح نص ساعة')).join('');
-  const attHtml=P.att.map(a=>opmCardHtml('attendance',String(a.id),'حضور '+esc(a.date)+' — '+esc(a.phase||'-')+' — '+esc(SHIFT_LABEL[a.shift]||''),[ 'مدير موقع: <b>'+(+a.site_manager_count||0)+'</b> · إداري موقع: <b>'+(+a.site_admin_count||0)+'</b> · مشرف أول: <b>'+(+a.senior_supervisor_count||0)+'</b> · مشرف: <b>'+(+a.supervisor_count||0)+'</b> · عامل: <b>'+(+a.worker_count||0)+'</b>', 'سجّلها إداري HK: '+nm(a.entered_by), a.notes?('ملاحظات: '+esc(a.notes)):'' ],'الأعداد صحيحة — تنزل في الحضور','فيها مشكلة')).join('');
+  const attHtml=P.att.map(a=>opmCardHtml('attendance',String(a.id),'حضور '+esc(a.date)+' — '+esc(phName(a.phase)||'-')+' — '+esc(SHIFT_LABEL[a.shift]||''),[ 'مدير موقع: <b>'+(+a.site_manager_count||0)+'</b> · إداري موقع: <b>'+(+a.site_admin_count||0)+'</b> · مشرف أول: <b>'+(+a.senior_supervisor_count||0)+'</b> · مشرف: <b>'+(+a.supervisor_count||0)+'</b> · عامل: <b>'+(+a.worker_count||0)+'</b>', 'سجّلها إداري HK: '+nm(a.entered_by), a.notes?('ملاحظات: '+esc(a.notes)):'' ],'الأعداد صحيحة — تنزل في الحضور','فيها مشكلة')).join('');
   const pestHtml=P.pest.map(q=>opmCardHtml('pest',q.id,'مكافحة — '+esc(q.unit_code||''),[ esc(q.service_type||'')+' — '+esc(q.scheduled_date||''), 'فني المكافحة: '+(q.assigned_supervisor_id?nm(q.assigned_supervisor_id):'-')+' (نسّق معاه قبل ما تعتمد)', q.notes?('ملاحظات: '+esc(String(q.notes).slice(0,140))):'' ],'اعتماد الأعمال','مرفوض')).join('');
   const todayDec=(S.opmReviews||[]).filter(x=>String(x.decided_at||'').slice(0,10)===today || x.date===today).sort((a,b)=>String(b.decided_at).localeCompare(String(a.decided_at))).slice(0,8);
   const KL=OPM_KIND_LBL, SL={ approved:'مقبول', reclosed:'اتقفلت تاني بدون حل', returned:'اترجع', rejected:'مرفوض نهائي' };
@@ -3594,23 +3594,25 @@ function renderOrgChart(){
     const col=(head,members)=>`<div style="display:flex;flex-direction:column;align-items:center;margin:4px 8px;">${head}${members.length? vline+members.join('') : ''}</div>`;
     let cols;
     if(sh==='evening'){
-      // المسائية: من غير زونات — كل المشرفين الأوائل ومعاهم كل المشرفين الحاضرين (ما عدا مشرفي الوحدات)
+      // المسائية: من غير زونات — كل المشرفين الحاضرين تحت مدير الموقع (ما عدا مشرفي الوحدات)
       const units=sups.filter(v=>v.scope==='units');
       const general=sups.filter(v=>v.scope!=='units');
-      cols=seniors.map(p=>col(`<div style="${box('var(--paper)','var(--ink)','var(--mint)')}">👤 مشرف أول<span style="font-weight:500;font-size:11px;">${esc(shownName(p.user_id))}</span><span style="font-weight:800;font-size:11px;color:var(--mint);">كل مشرفي المسائية</span></div>`, []));
+      cols=[];
       if(general.length) cols.push(col(`<div style="${box('var(--mint-light)','var(--mint)','var(--mint)')}">🧹 مشرفو المسائية<span style="font-weight:500;font-size:10.5px;">كل المهام المجدولة نازلة عليهم</span></div>`, general.map(v=>supBox(v.user_id,sh,''))));
       if(units.length) cols.push(col(`<div style="${box('var(--blue-light)','var(--blue)','var(--blue)')}">🔑 مشرفو وحدات</div>`, units.map(v=>supBox(v.user_id,sh,''))));
     } else {
-    cols=seniors.map(p=>{
-      const zs=seniorZonesOf(p.user_id,sh);
-      const mem=sups.filter(v=>{ const a=asg(v.user_id); return a && a.kind==='zone' && zs.some(z=>z.id===a.zone_id); });
+    // مفيش مشرف أول في العرض: مدير الموقع ← الزون ← المشرفين
+    const zoneIds=[...new Set(sups.map(v=>asg(v.user_id)).filter(a=>a&&a.kind==='zone').map(a=>a.zone_id))];
+    cols=zoneIds.map(zid=>{
+      const z=zoneById(zid);
+      const mem=sups.filter(v=>{ const a=asg(v.user_id); return a && a.kind==='zone' && a.zone_id===zid; });
       mem.forEach(v=>used.add(v.user_id));
-      return col(`<div style="${box('var(--paper)','var(--ink)','var(--mint)')}">👤 مشرف أول<span style="font-weight:500;font-size:11px;">${esc(shownName(p.user_id))}</span><span style="font-weight:800;font-size:11px;color:var(--mint);">${zs.length?esc(zs.map(x=>x.name).join(' + ')):'بدون زون'}</span></div>`, mem.map(v=>{ const a=asg(v.user_id); const zz=a&&a.kind==='zone'?zoneById(a.zone_id):null; return supBox(v.user_id,sh,'مشرف أماكن '+(zz?zz.name:'')); }));
+      return col(`<div style="${box('var(--paper)','var(--ink)','var(--mint)')}">📍 ${z?esc(z.name):'زون'}</div>`, mem.map(v=>supBox(v.user_id,sh,'')));
     });
     const units=sups.filter(v=>{ const a=asg(v.user_id); return a && a.kind==='units'; }); units.forEach(v=>used.add(v.user_id));
     if(units.length) cols.push(col(`<div style="${box('var(--blue-light)','var(--blue)','var(--blue)')}">🔑 مشرفو وحدات</div>`, units.map(v=>supBox(v.user_id,sh,''))));
     const rest=sups.filter(v=>!used.has(v.user_id));
-    if(rest.length) cols.push(col(`<div style="${box('var(--amber-light)','var(--amber)','var(--amber)')}">⏳ لسه ما اتوزعوش</div>`, rest.map(v=>{ const a=asg(v.user_id); const z=a&&a.kind==='zone'?zoneById(a.zone_id):null; return supBox(v.user_id,sh, z? z.name+' (بدون مشرف أول)':''); })));
+    if(rest.length) cols.push(col(`<div style="${box('var(--amber-light)','var(--amber)','var(--amber)')}">⏳ لسه ما اتوزعوش</div>`, rest.map(v=>{ const a=asg(v.user_id); const z=a&&a.kind==='zone'?zoneById(a.zone_id):null; return supBox(v.user_id,sh, z? z.name:''); })));
     }
     return `<div style="border:1px solid var(--line);border-radius:14px;padding:10px 6px;margin-top:10px;background:var(--paper);"><div style="text-align:center;margin-bottom:6px;"><span class="tag-shift ${sh}">الوردية ${PRES_WINDOWS[sh].name}</span></div><div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;">${cols.join('')||'<span style="font-size:12px;color:var(--text-dim);">لا يوجد</span>'}</div></div>`;
   };
@@ -3983,7 +3985,7 @@ function eoyRows(year){
   return (S.supplierInvoices||[]).filter(i=>i.status!=='paid' && String(i.invoice_date||'').slice(0,4)===String(year) && sup[i.supplier_id])
     .sort((a,b)=>String(sup[a.supplier_id].name).localeCompare(String(sup[b.supplier_id].name),'en')||String(a.invoice_date).localeCompare(String(b.invoice_date))||String(a.phase||'').localeCompare(String(b.phase||'')))
     .map(i=>{ const v=sup[i.supplier_id]; const net=Math.round((Number(i.amount||0)-Number(i.discount||0))*100)/100;
-      return { dept:'Soft Services', vendor:v.name, project:'Zed East'+((i.phase&&i.phase!=='عام')?' — '+i.phase:''), invNo:i.invoice_no||'', cur:'EGP',
+      return { dept:'Soft Services', vendor:v.name, project:'Zed East'+((i.phase&&i.phase!=='عام')?' — '+phName(i.phase):''), invNo:i.invoice_no||'', cur:'EGP',
         desc:((v.service_description||'').trim()+' — فاتورة بتاريخ '+i.invoice_date).replace(/^ — /,'فاتورة بتاريخ '), amt:net }; });
 }
 function renderEoyAccrual(){
@@ -5190,7 +5192,7 @@ function renderAttendance(){
       const diffs = rec ? COUNTS.filter(([k])=>ch[k]!=null && +ch[k]!==+rec[k]).map(([k,l])=>`${l}: ${rec[k]} ← ${ch[k]}`) : [];
       if(rec && ch.notes!=null && (ch.notes||'')!==(rec.notes||'')) diffs.push('الملاحظات اتغيّرت');
       return `<div style="padding:9px 0;border-top:1px dashed var(--line);">
-        <div style="font-size:13px;"><b>${rec?esc(rec.date)+' — '+esc(rec.phase||'-')+' — '+(SHIFT_LABEL[rec.shift]||''):'سجل محذوف'}</b> — بواسطة ${esc(q.requester_name||'-')}</div>
+        <div style="font-size:13px;"><b>${rec?esc(rec.date)+' — '+esc(phName(rec.phase)||'-')+' — '+(SHIFT_LABEL[rec.shift]||''):'سجل محذوف'}</b> — بواسطة ${esc(q.requester_name||'-')}</div>
         <div style="font-size:12.5px;margin:4px 0;">${diffs.length? diffs.map(esc).join(' · ') : 'بدون فروق في الأرقام'}</div>
         <div style="font-size:12px;color:var(--text-dim);">السبب: ${esc(q.reason||'-')}</div>
         <div style="display:flex;gap:6px;margin-top:8px;"><button class="primary-btn" data-att-approve="${q.id}">${ICON.check(13)} موافقة</button><button class="ghost-btn danger" data-att-reject="${q.id}">رفض</button></div>
@@ -5205,7 +5207,7 @@ function renderAttendance(){
     <p style="font-size:12px;color:var(--text-dim);margin:-4px 0 10px;line-height:1.7;">الحضور بيتسجّل مرة واحدة بس لكل وردية في اليوم. أي تعديل بعد كده بيتطلب موافقة الإدارة أو OPM.</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
       <div class="form-row"><label>التاريخ</label><input type="date" id="at-date" value="${S.today}"></div>
-      <div class="form-row"><label>مرحلة المشروع</label><select id="at-phase"><option value="المرحلة الأولى">المرحلة الأولى</option><option value="المرحلة الثانية">المرحلة الثانية</option></select></div>
+      <div class="form-row"><label>مرحلة المشروع</label><select id="at-phase"><option value="المرحلة الأولى">C3</option><option value="المرحلة الثانية">C1</option></select></div>
       <div class="form-row"><label>الوردية</label><select id="at-shift"><option value="morning">صباحي</option><option value="evening">مسائي</option><option value="emergency">طوارئ</option></select></div>
       <div class="form-row"><label>مدير موقع</label><input type="number" min="0" id="at-sm" value="0"></div>
       <div class="form-row"><label>إداري موقع</label><input type="number" min="0" id="at-sa" value="0"></div>
@@ -5221,7 +5223,7 @@ function renderAttendance(){
   ${list.length? list.map(a=>{
     const pend = pendingAll.find(q=>q.record_id===a.id);
     return `<tr>
-    <td>${esc(a.phase||'-')}</td><td>${SHIFT_LABEL[a.shift]}</td><td>${a.site_manager_count}</td><td>${a.site_admin_count}</td><td>${a.senior_supervisor_count}</td><td>${a.supervisor_count}</td><td>${a.worker_count}</td>
+    <td>${esc(phName(a.phase)||'-')}</td><td>${SHIFT_LABEL[a.shift]}</td><td>${a.site_manager_count}</td><td>${a.site_admin_count}</td><td>${a.senior_supervisor_count}</td><td>${a.supervisor_count}</td><td>${a.worker_count}</td>
     <td>${!canRecord ? '' : pend ? '<span class="badge pending"><span class="dot"></span>طلب تعديل بانتظار الموافقة</span>' : `<button class="ghost-btn" data-att-edit="${a.id}">${isApprover?'تعديل':'طلب تعديل'}</button>`}</td>
   </tr>`; }).join(''): `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-dim);">لا توجد سجلات في هذا اليوم</td></tr>`}
   </tbody></table></div>`;
@@ -5399,7 +5401,7 @@ function printKpiReport(kpiId){
   const html = `
   <div style="font-family:Arial,sans-serif;color:#000;padding:30px;direction:ltr;text-align:left;">
     <div style="text-align:center;font-weight:bold;font-size:16px;text-decoration:underline;">Ora Property Management</div>
-    <div style="text-align:center;font-size:13px;margin:4px 0;">Zed East Project${kpi.phase?' — '+esc(kpi.phase):''}</div>
+    <div style="text-align:center;font-size:13px;margin:4px 0;">Zed East Project${kpi.phase?' — '+esc(phName(kpi.phase)):''}</div>
     <div style="text-align:center;font-weight:bold;font-size:14px;text-decoration:underline;margin-bottom:18px;">Monthly KPI (${esc(supplierName)}) ${monthLabel}</div>
     <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:24px;">
       <tr style="background:#ccc;"><th style="border:1px solid #000;padding:6px;">KPI Category</th><th style="border:1px solid #000;padding:6px;">KPI Name</th><th style="border:1px solid #000;padding:6px;">Weight (%)</th><th style="border:1px solid #000;padding:6px;">Actual (%)</th><th style="border:1px solid #000;padding:6px;">Status</th></tr>
@@ -5692,7 +5694,13 @@ function bindTasksManager(){ bindTaskReviewControls(); }
 
 /* ============================= v4: zones / assignments / workers / labor ============================= */
 // مفيش مشرفين أوائل في السكني دلوقتي: مدير الموقع بيوزّع المشرفين والمهمات على طول — الواجهة بتتكيّف لوحدها لو فيه مشرف أول فعّال
-function hasSeniors(){ return (S.users||[]).some(u=>u.role==='hk_senior_supervisor' && u.active!==false); }
+function hasSeniors(){ return false; }   // دور المشرف الأول ملغي من عرض التوزيع في السكني
+// أسماء المراحل في السكني: الأولى = C3 والثانية = C1 (القيم المخزّنة في الداتا زي ما هي — بنغيّر العرض بس)
+function phName(v){
+  const t=String(v==null?'':v).trim();
+  const m={'المرحلة الأولى':'C3','المرحلة الاولى':'C3','المرحلة 1':'C3','Phase 1':'C3','P1':'C3','E1':'C3','Phase E1':'Phase C3','المرحلة الثانية':'C1','المرحلة 2':'C1','Phase 2':'C1','P2':'C1','E2':'C1','Phase E2':'Phase C1'};
+  return (SITE!=='zec' && Object.prototype.hasOwnProperty.call(m,t)) ? m[t] : v;
+}
 function renderManagerTaskAssign(){
   if(!S.distSession) return '';
   const roleOf=id=>((S.users||[]).find(u=>u.id===id)||{}).role;
@@ -5846,7 +5854,7 @@ async function loadViolPhotos(vid){
   S.violPhotos[vid]=data||[]; return S.violPhotos[vid];
 }
 function violLocation(v){
-  const parts=[]; if(v.phase) parts.push(v.phase); if(v.building) parts.push('عمارة '+v.building); if(v.floor_no) parts.push('الدور '+v.floor_no); if(v.apartment) parts.push('شقة '+v.apartment);
+  const parts=[]; if(v.phase) parts.push(phName(v.phase)); if(v.building) parts.push('عمارة '+v.building); if(v.floor_no) parts.push('الدور '+v.floor_no); if(v.apartment) parts.push('شقة '+v.apartment);
   return parts.length? parts.join(' · ') : 'موقع غير محدد';
 }
 function compressImage(file, maxW, q){
@@ -5880,7 +5888,7 @@ function renderViolations(){
   const bys=[...new Set(all.map(v=>v.created_by).filter(Boolean))];
   const filterBar=`<div class="toolbar" style="margin-bottom:12px;">
     <div class="fgroup"><label>بحث (مكان / ملاحظة)</label><input id="vf-q" value="${esc(f.q)}" placeholder="مبنى، دور، شقة..."></div>
-    <div class="fgroup"><label>المرحلة</label><select id="vf-phase"><option value="">الكل</option>${phases.map(x=>`<option value="${esc(x)}" ${f.phase===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+    <div class="fgroup"><label>المرحلة</label><select id="vf-phase"><option value="">الكل</option>${phases.map(x=>`<option value="${esc(x)}" ${f.phase===x?'selected':''}>${esc(phName(x))}</option>`).join('')}</select></div>
     <div class="fgroup"><label>سجّلها</label><select id="vf-by"><option value="">الكل</option>${bys.map(x=>`<option value="${x}" ${f.by===x?'selected':''}>${esc(shownName(x)||'-')}</option>`).join('')}</select></div>
     <div class="fgroup"><label>من تاريخ</label><input type="date" id="vf-from" value="${f.from||''}"></div>
     <div class="fgroup"><label>إلى تاريخ</label><input type="date" id="vf-to" value="${f.to||''}"></div>
@@ -5946,7 +5954,7 @@ function renderViolForm(){
   const d=S.violDraft; if(!d) return '';
   return modalWrap(d.id?'تعديل مخالفة':'إضافة مخالفة', `
     <p style="font-size:12px;color:var(--text-dim);margin:0 0 10px;">كل الخانات اختيارية.</p>
-    <div class="form-row"><label>المرحلة</label><select id="v-phase"><option value="">— غير محدد —</option>${VIOL_PHASES.map(p=>`<option value="${p}" ${d.phase===p?'selected':''}>${p}</option>`).join('')}</select></div>
+    <div class="form-row"><label>المرحلة</label><select id="v-phase"><option value="">— غير محدد —</option>${VIOL_PHASES.map(p=>`<option value="${p}" ${d.phase===p?'selected':''}>${phName(p)}</option>`).join('')}</select></div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
       <div class="form-row"><label>رقم العمارة</label><input id="v-building" value="${esc(d.building)}"></div>
       <div class="form-row"><label>الدور</label><input id="v-floor" value="${esc(d.floor_no)}"></div>
@@ -6011,7 +6019,7 @@ async function violationReport(){
   if(!vs.length){ toast('مفيش مخالفات مطابقة للفلتر الحالي',false); return; }
   const fl=S.violFilter||{}; const flParts=[];
   if(fl.from||fl.to) flParts.push('التاريخ: '+(fl.from||'...')+' → '+(fl.to||'...'));
-  if(fl.phase) flParts.push('المرحلة: '+fl.phase);
+  if(fl.phase) flParts.push('المرحلة: '+phName(fl.phase));
   if(fl.by) flParts.push('سجّلها: '+(shownName(fl.by)||'-'));
   if(fl.q&&fl.q.trim()) flParts.push('بحث: '+fl.q.trim());
   const flText=flParts.length? flParts.join(' · ') : 'بدون فلتر (كل المخالفات)';
@@ -6027,7 +6035,7 @@ async function violationReport(){
   const totalPhotos=Object.values(photos).reduce((n,a)=>n+a.length,0);
   let body='', lastPhase=null;
   vs.forEach(v=>{
-    const ph=v.phase||'مرحلة غير محددة';
+    const ph=phName(v.phase)||'مرحلة غير محددة';
     if(ph!==lastPhase){ body+=`<h2 style="margin:22px 0 8px;padding:6px 10px;background:#eef3ec;border-right:5px solid #549C42;font-size:17px;">${esc(ph)}</h2>`; lastPhase=ph; }
     const loc=[v.building?'عمارة '+v.building:'', v.floor_no?'الدور '+v.floor_no:'', v.apartment?'شقة '+v.apartment:''].filter(Boolean).join(' · ') || 'موقع غير محدد';
     const ps=photos[v.id]||[];
@@ -6783,7 +6791,7 @@ Object.assign(S,{ pestSched:[], pestSchedDone:[], pestSchedPhase:'E1', pestSched
 let psLoading=false, psWarned=false;
 const PS_DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
 const PS_COLORS=['#5b9bd5','#92d050','#ffff00','#c55a11','#ff0000','#ffc000','#808080'];
-const PS_PHASE_LABEL={ E1:'المرحلة الأولى (E1)', E2:'المرحلة الثانية (E2)' };
+const PS_PHASE_LABEL={ E1:'C3', E2:'C1' };
 const PS_SHIFT_LABEL={ morning:'الشيفت الصباحي', evening:'الشيفت المسائي' };
 function psWeekdayOf(ds){ return (new Date(ds+'T00:00:00Z').getUTCDay()+1)%7; }   // السبت=0
 function psWeekRange(){ const wd=psWeekdayOf(S.today); const start=addDaysStr(S.today,-wd); return { start, end:addDaysStr(start,6) }; }
@@ -6954,7 +6962,7 @@ function bindPestSched(){
 Object.assign(S,{ mpSettings:{}, mpLoaded:false, mpMonth:null, mpReturn:null });
 let mpLoading=false, mpWarned=false;
 const MP_ROLES=[['manager','مدير موقع','site_manager_count'],['senior','مشرف أول','senior_supervisor_count'],['supervisor','مشرف','supervisor_count'],['worker','عامل','worker_count']];
-const MP_PHASES=[['P1','المرحلة الأولى'],['P2','المرحلة الثانية']];
+const MP_PHASES=[['P1','المرحلة الأولى'],['P2','المرحلة الثانية']];   // الاسم هنا مفتاح مخزّن — العرض بيعدي على phName
 const MP_SHIFTS=[['morning','الصباحية'],['evening','المسائية']];
 // مدير الموقع / المشرف الأول / المشرف: محسوبين على 26 يوم في الشهر (يوم راحة أسبوعي لكل واحد) — العمال على كل أيام الشهر
 const MP_REST_DAYS=4; const MP_REST_ROLES=['manager','senior','supervisor'];
@@ -7017,7 +7025,7 @@ function renderMpSection(){
     const n1=x=>String(Math.round((x||0)*10)/10);
     const pct=tot.req? Math.round(tot.short*1000/tot.req)/10 : 0;
     return `<div class="card" style="margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;"><h3 style="margin:0;font-size:15px;">${P.label}</h3><span style="font-size:12px;color:var(--text-dim);">${P.daysCounted} وردية محسوبة${P.missingShifts?` · <b style="color:var(--coral);">${P.missingShifts} وردية من غير تسجيل حضور</b>`:''}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;"><h3 style="margin:0;font-size:15px;">${phName(P.label)}</h3><span style="font-size:12px;color:var(--text-dim);">${P.daysCounted} وردية محسوبة${P.missingShifts?` · <b style="color:var(--coral);">${P.missingShifts} وردية من غير تسجيل حضور</b>`:''}</span></div>
       <div class="stat-row" style="margin-top:10px;"><div class="stat mint"><div class="num" style="font-size:17px;">${mpEgp(tot.req-tot.short)}</div><div class="lbl">اليوميات المنفّذة</div></div>
         <div class="stat coral"><div class="num" style="font-size:17px;">${mpEgp(tot.short)}</div><div class="lbl">الخصم (${pct}% من المطلوب ${mpEgp(tot.req)})</div></div></div>
       <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr style="background:var(--sand);">
@@ -7051,7 +7059,7 @@ function renderMpSettingsModal(){
     <h4 style="margin:10px 0 6px;font-size:13.5px;">اليومية (ج.م)</h4>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">${MP_ROLES.map(([r,l])=>`<div class="form-row"><label>${l}</label>${inp('rate_'+r,mpRate(r))}</div>`).join('')}</div>
     ${MP_PHASES.map(([ph,label])=>MP_SHIFTS.map(([sh,shl])=>`
-      <h4 style="margin:14px 0 6px;font-size:13.5px;">${label} — الوردية ${shl} (المطلوب يوميًا)</h4>
+      <h4 style="margin:14px 0 6px;font-size:13.5px;">${phName(label)} — الوردية ${shl} (المطلوب يوميًا)</h4>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">${MP_ROLES.map(([r,l])=>`<div class="form-row"><label>${l}</label>${inp('req_'+ph+'_'+sh+'_'+r,mpReq(ph,sh,r))}</div>`).join('')}</div>`).join('')).join('')}
     <button class="primary-btn" style="width:100%;justify-content:center;margin-top:12px;" id="m-save">${ICON.check(14)} حفظ</button>`, 'wide');
 }
@@ -7585,11 +7593,11 @@ async function exportReportExcel(){
     MP_PHASES.forEach(([ph,label])=>{
       const P=md[ph]; let tReq=0, tShort=0, tHeads=0;
       Object.values(P.rows).filter(r=>r.req>0||r.act>0).forEach(r=>{
-        sum.push({ 'الشهر':month, 'المرحلة':label, 'الوردية':shLbl[r.sh], 'الفئة':roleLbl[r.r], 'المطلوب/يوم':r.days?r1(r.req/r.days):mpReq(ph,r.sh,r.r), 'أيام':r.days, 'المطلوب (يوم عمل)':r1(r.reqEff), 'الحاضر':r.act, 'العجز':r.short, 'راحات مسموحة':r1(r.allow), 'العجز بعد الراحات':r1(r.net), 'اليومية (ج.م)':r.rate, 'الخصم (ج.م)':Math.round(r.amount) });
+        sum.push({ 'الشهر':month, 'المرحلة':phName(label), 'الوردية':shLbl[r.sh], 'الفئة':roleLbl[r.r], 'المطلوب/يوم':r.days?r1(r.req/r.days):mpReq(ph,r.sh,r.r), 'أيام':r.days, 'المطلوب (يوم عمل)':r1(r.reqEff), 'الحاضر':r.act, 'العجز':r.short, 'راحات مسموحة':r1(r.allow), 'العجز بعد الراحات':r1(r.net), 'اليومية (ج.م)':r.rate, 'الخصم (ج.م)':Math.round(r.amount) });
         tReq+=r.reqEff*r.rate; tShort+=r.amount; tHeads+=r.net;
       });
-      sum.push({ 'الشهر':month, 'المرحلة':label, 'الوردية':'الإجمالي', 'الفئة':'', 'المطلوب/يوم':'', 'أيام':'', 'المطلوب (يوم عمل)':'', 'الحاضر':'', 'العجز':'', 'راحات مسموحة':'', 'العجز بعد الراحات':r1(tHeads), 'اليومية (ج.م)':'اليوميات المطلوبة: '+Math.round(tReq), 'الخصم (ج.م)':Math.round(tShort) });
-      P.days.forEach(d=>d.roles.filter(x=>x.req>0).forEach(x=>det.push({ 'المرحلة':label, 'التاريخ':d.date, 'الوردية':shLbl[d.sh], 'الفئة':roleLbl[x.r], 'المطلوب':x.req, 'الحاضر':x.act, 'العجز':x.short, 'قيمة العجز (ج.م)':Math.round(x.amount), 'تسجيل الحضور':d.missing?'لم يُسجَّل — محسوب كله غياب':'مسجّل' })));
+      sum.push({ 'الشهر':month, 'المرحلة':phName(label), 'الوردية':'الإجمالي', 'الفئة':'', 'المطلوب/يوم':'', 'أيام':'', 'المطلوب (يوم عمل)':'', 'الحاضر':'', 'العجز':'', 'راحات مسموحة':'', 'العجز بعد الراحات':r1(tHeads), 'اليومية (ج.م)':'اليوميات المطلوبة: '+Math.round(tReq), 'الخصم (ج.م)':Math.round(tShort) });
+      P.days.forEach(d=>d.roles.filter(x=>x.req>0).forEach(x=>det.push({ 'المرحلة':phName(label), 'التاريخ':d.date, 'الوردية':shLbl[d.sh], 'الفئة':roleLbl[x.r], 'المطلوب':x.req, 'الحاضر':x.act, 'العجز':x.short, 'قيمة العجز (ج.م)':Math.round(x.amount), 'تسجيل الحضور':d.missing?'لم يُسجَّل — محسوب كله غياب':'مسجّل' })));
     });
     if(sum.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sum), 'عجز العمالة - ملخص');
     if(det.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(det), 'عجز العمالة - يوم بيوم');
@@ -8009,7 +8017,7 @@ function renderModal(){
     const a=S.attendance.find(x=>x.id===m.id); if(!a) return '';
     const isAppr=S.profile.role==='admin'||S.profile.role==='opm';
     return modalWrap(isAppr?'تعديل الحضور':'طلب تعديل على الحضور', `
-    <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:10px;">${esc(a.date)} — ${esc(a.phase||'-')} — ${SHIFT_LABEL[a.shift]||''}</div>
+    <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:10px;">${esc(a.date)} — ${esc(phName(a.phase)||'-')} — ${SHIFT_LABEL[a.shift]||''}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
       <div class="form-row"><label>مدير موقع</label><input type="number" min="0" id="m-at-sm" value="${a.site_manager_count||0}"></div>
       <div class="form-row"><label>إداري موقع</label><input type="number" min="0" id="m-at-sa" value="${a.site_admin_count||0}"></div>
@@ -8194,7 +8202,7 @@ function renderModal(){
     const kpiFormHtml = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <div class="form-row" style="flex:1;min-width:140px;"><label>الشهر</label><input type="month" id="m-kpi-month"></div>
-        <div class="form-row" style="flex:1;min-width:140px;"><label>المرحلة</label><select id="m-kpi-phase">${PHASE_OPTIONS.map(p=>`<option value="${p}">${p}</option>`).join('')}</select></div>
+        <div class="form-row" style="flex:1;min-width:140px;"><label>المرحلة</label><select id="m-kpi-phase">${PHASE_OPTIONS.map(p=>`<option value="${p}">${phName(p)}</option>`).join('')}</select></div>
       </div>
       <div class="tbl-wrap" style="box-shadow:none;margin-bottom:8px;"><table><thead><tr><th>القسم</th><th>البند</th><th>الوزن %</th><th>الفعلي %</th></tr></thead><tbody>
         ${kpiTemplateFor(s.category).map((k,idx)=>`<tr><td>${k.category}</td><td>${k.name}</td><td>${k.weight}</td><td><input type="number" min="0" max="${k.weight}" step="0.01" id="kpi-actual-${idx}" value="${k.weight}" style="width:60px;border:1px solid var(--line);border-radius:6px;padding:4px;"></td></tr>`).join('')}
@@ -8205,7 +8213,7 @@ function renderModal(){
     const kpiListHtml = PHASE_OPTIONS.map(ph=>{
       const list = kpiByPhase[ph]||[];
       if(!list.length) return '';
-      return `<h4 style="font-size:13px;margin:14px 0 6px;color:var(--mint);">${ph}</h4>
+      return `<h4 style="font-size:13px;margin:14px 0 6px;color:var(--mint);">${phName(ph)}</h4>
       ${list.map(k=>`<div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:7px 0;border-bottom:1px dashed var(--line);gap:6px;flex-wrap:wrap;">
         <span>${esc(k.month)} — النتيجة: <b>${kpiScore(k)}%</b></span>
         <div style="display:flex;gap:4px;">
@@ -8222,7 +8230,7 @@ function renderModal(){
         <input type="number" id="m-inv-amount" placeholder="المبلغ" style="border:1px solid var(--line);border-radius:8px;padding:8px;">
         <input type="number" id="m-inv-discount" placeholder="الخصم (اختياري)" style="border:1px solid var(--line);border-radius:8px;padding:8px;">
         <input type="date" id="m-inv-date" style="border:1px solid var(--line);border-radius:8px;padding:8px;">
-        <select id="m-inv-phase" style="border:1px solid var(--line);border-radius:8px;padding:8px;">${PHASE_OPTIONS.map(p=>`<option value="${p}">${p}</option>`).join('')}</select>
+        <select id="m-inv-phase" style="border:1px solid var(--line);border-radius:8px;padding:8px;">${PHASE_OPTIONS.map(p=>`<option value="${p}">${phName(p)}</option>`).join('')}</select>
         <select id="m-inv-status" style="border:1px solid var(--line);border-radius:8px;padding:8px;grid-column:1/-1;">
           ${Object.keys(INVOICE_STATUS_LABEL).map(k=>`<option value="${k}">${INVOICE_STATUS_LABEL[k]}</option>`).join('')}
         </select>
@@ -8234,7 +8242,7 @@ function renderModal(){
     const invListHtml = PHASE_OPTIONS.map(ph=>{
       const list = invByPhase[ph]||[];
       if(!list.length) return '';
-      return `<h4 style="font-size:13px;margin:14px 0 6px;color:var(--mint);">${ph}</h4>
+      return `<h4 style="font-size:13px;margin:14px 0 6px;color:var(--mint);">${phName(ph)}</h4>
       <div class="tbl-wrap" style="box-shadow:none;"><table><thead><tr><th>رقم الفاتورة</th><th>المبلغ</th><th>الخصم</th><th>التاريخ</th><th>الحالة</th><th>الفاتورة</th><th></th></tr></thead><tbody>
         ${list.map(i=>`<tr><td>${esc(i.invoice_no||'-')}</td><td>${Number(i.amount).toLocaleString()}</td><td>${Number(i.discount||0).toLocaleString()}</td><td>${i.invoice_date}</td><td>
           <select data-inv-status="${i.id}">${Object.keys(INVOICE_STATUS_LABEL).map(k=>`<option value="${k}" ${i.status===k?'selected':''}>${INVOICE_STATUS_LABEL[k]}</option>`).join('')}</select>
@@ -8264,7 +8272,7 @@ function renderModal(){
     return modalWrap('تعديل تقييم '+esc(k.month), `
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <div class="form-row" style="flex:1;min-width:140px;"><label>الشهر</label><input type="month" id="m-kpi-month" value="${k.month||''}"></div>
-      <div class="form-row" style="flex:1;min-width:140px;"><label>المرحلة</label><select id="m-kpi-phase">${PHASE_OPTIONS.map(p=>`<option value="${p}" ${((k.phase||'عام')===p)?'selected':''}>${p}</option>`).join('')}</select></div>
+      <div class="form-row" style="flex:1;min-width:140px;"><label>المرحلة</label><select id="m-kpi-phase">${PHASE_OPTIONS.map(p=>`<option value="${p}" ${((k.phase||'عام')===p)?'selected':''}>${phName(p)}</option>`).join('')}</select></div>
     </div>
     <div class="tbl-wrap" style="box-shadow:none;margin-bottom:8px;"><table><thead><tr><th>القسم</th><th>البند</th><th>الوزن %</th><th>الفعلي %</th></tr></thead><tbody>
       ${tpl.map((kt,idx)=>{ const existing = items[idx]? items[idx].actual : kt.weight; return `<tr><td>${kt.category}</td><td>${kt.name}</td><td>${kt.weight}</td><td><input type="number" min="0" max="${kt.weight}" step="0.01" id="kpi-actual-${idx}" value="${existing}" style="width:60px;border:1px solid var(--line);border-radius:6px;padding:4px;"></td></tr>`; }).join('')}
@@ -8279,7 +8287,7 @@ function renderModal(){
     <div class="form-row"><label>المبلغ</label><input type="number" id="m-inv-amount" value="${i.amount||0}"></div>
     <div class="form-row"><label>الخصم (اختياري)</label><input type="number" id="m-inv-discount" value="${i.discount||0}"></div>
     <div class="form-row"><label>التاريخ</label><input type="date" id="m-inv-date" value="${i.invoice_date||''}"></div>
-    <div class="form-row"><label>المرحلة</label><select id="m-inv-phase">${PHASE_OPTIONS.map(p=>`<option value="${p}" ${((i.phase||'عام')===p)?'selected':''}>${p}</option>`).join('')}</select></div>
+    <div class="form-row"><label>المرحلة</label><select id="m-inv-phase">${PHASE_OPTIONS.map(p=>`<option value="${p}" ${((i.phase||'عام')===p)?'selected':''}>${phName(p)}</option>`).join('')}</select></div>
     <div class="form-row"><label>الحالة</label><select id="m-inv-status">${Object.keys(INVOICE_STATUS_LABEL).map(k=>`<option value="${k}" ${i.status===k?'selected':''}>${INVOICE_STATUS_LABEL[k]}</option>`).join('')}</select></div>
     <button class="primary-btn" style="width:100%;justify-content:center;" id="m-save">حفظ التعديل</button>`);
   }

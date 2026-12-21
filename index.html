@@ -8295,7 +8295,7 @@ function bindModalEvents(){
   if(S.modal && S.modal.type==='wasteReport') bindWasteReport();
   if(S.modal && S.modal.type==='dailyReportView') bindDailyReportModal();
   const saveBtn=document.getElementById('m-save');
-  if(saveBtn) saveBtn.onclick=handleModalSave;
+  if(saveBtn) saveBtn.onclick=guardedModalSave;
   const rejBtn=document.getElementById('m-reject'); if(rejBtn) rejBtn.onclick=rejectTaskRun;
   const emCopy=document.getElementById('em-copy');
   if(emCopy) emCopy.onclick=async ()=>{ const t=document.getElementById('em-manual-msg'); try{ await navigator.clipboard.writeText(t.value); }catch(e){ t.select(); document.execCommand('copy'); } toast('تم نسخ الرسالة',true); };
@@ -8389,6 +8389,20 @@ function bindModalEvents(){
   if(editSupBtn) editSupBtn.onclick=()=>{ pendingPhoto=null; S.modal={type:'editSupplier', id:S.modal.id}; render(); };
 }
 
+// حماية من الضغط المتكرر على "حفظ": أي ضغطة أثناء الحفظ بتتجاهل، والزرار بيتقفل لحد ما الحفظ يخلص
+let _modalSaving=false;
+async function guardedModalSave(ev){
+  if(_modalSaving) return;
+  _modalSaving=true;
+  const btn=(ev&&ev.currentTarget)||document.getElementById('m-save');
+  const old=btn?btn.innerHTML:''; if(btn){ btn.disabled=true; btn.style.opacity='.6'; btn.textContent='جاري الحفظ…'; }
+  try{ await handleModalSave(); }
+  finally{
+    _modalSaving=false;
+    const b=document.getElementById('m-save'); // لو المودال لسه مفتوح (خطأ/تحقق) رجّع الزرار
+    if(b && b===btn){ b.disabled=false; b.style.opacity=''; b.innerHTML=old; }
+  }
+}
 async function handleModalSave(){
   const m=S.modal;
   if(m.type==='addDelivery'){

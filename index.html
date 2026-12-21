@@ -5237,7 +5237,7 @@ function renderAttendance(){
     <p style="font-size:12px;color:var(--text-dim);margin:-4px 0 10px;line-height:1.7;">الحضور بيتسجّل مرة واحدة بس لكل وردية في اليوم. أي تعديل بعد كده بيتطلب موافقة الإدارة أو OPM.</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
       <div class="form-row"><label>التاريخ</label><input type="date" id="at-date" value="${S.today}"></div>
-      <div class="form-row"><label>مرحلة المشروع</label><select id="at-phase"><option value="المرحلة الأولى">C3</option><option value="المرحلة الثانية">C1</option></select></div>
+      <div class="form-row"><label>مرحلة المشروع</label><select id="at-phase"><option value="المرحلة الأولى">${phName('المرحلة الأولى')}</option><option value="المرحلة الثانية">${phName('المرحلة الثانية')}</option></select></div>
       <div class="form-row"><label>الوردية</label><select id="at-shift"><option value="morning">صباحي</option><option value="evening">مسائي</option><option value="emergency">طوارئ</option></select></div>
       <div class="form-row"><label>مدير موقع</label><input type="number" min="0" id="at-sm" value="0"></div>
       <div class="form-row"><label>إداري موقع</label><input type="number" min="0" id="at-sa" value="0"></div>
@@ -5755,8 +5755,12 @@ function isZecAdm(){ return SITE==='zec' && !!S.profile && S.profile.role==='hk_
 // أسماء المراحل في السكني: الأولى = C3 والثانية = C1 (القيم المخزّنة في الداتا زي ما هي — بنغيّر العرض بس)
 function phName(v){
   const t=String(v==null?'':v).trim();
-  const m={'المرحلة الأولى':'C3','المرحلة الاولى':'C3','المرحلة 1':'C3','Phase 1':'C3','P1':'C3','E1':'C3','Phase E1':'Phase C3','المرحلة الثانية':'C1','المرحلة 2':'C1','Phase 2':'C1','P2':'C1','E2':'C1','Phase E2':'Phase C1'};
-  return (SITE!=='zec' && Object.prototype.hasOwnProperty.call(m,t)) ? m[t] : v;
+  const mR={'المرحلة الأولى':'C3','المرحلة الاولى':'C3','المرحلة 1':'C3','Phase 1':'C3','P1':'C3','E1':'C3','Phase E1':'Phase C3','المرحلة الثانية':'C1','المرحلة 2':'C1','Phase 2':'C1','P2':'C1','E2':'C1','Phase E2':'Phase C1'};
+  // النادي (ZEC): الأولى = Early Package والثانية = Full Operation Phase
+  const E='Early Package', F='Full Operation Phase';
+  const mZ={'المرحلة الأولى':E,'المرحلة الاولى':E,'المرحلة 1':E,'Phase 1':E,'P1':E,'E1':E,'Phase E1':E,'المرحلة الثانية':F,'المرحلة 2':F,'Phase 2':F,'P2':F,'E2':F,'Phase E2':F};
+  const m=SITE==='zec'?mZ:mR;
+  return Object.prototype.hasOwnProperty.call(m,t) ? m[t] : v;
 }
 function renderManagerTaskAssign(){
   if(!S.distSession) return '';
@@ -6856,7 +6860,7 @@ Object.assign(S,{ pestSched:[], pestSchedDone:[], pestSchedPhase:'E1', pestSched
 let psLoading=false, psWarned=false;
 const PS_DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
 const PS_COLORS=['#5b9bd5','#92d050','#ffff00','#c55a11','#ff0000','#ffc000','#808080'];
-const PS_PHASE_LABEL={ E1:'C3', E2:'C1' };
+const PS_PHASE_LABEL = SITE==='zec' ? { E1:'Early Package', E2:'Full Operation Phase' } : { E1:'C3', E2:'C1' };
 const PS_SHIFT_LABEL={ morning:'الشيفت الصباحي', evening:'الشيفت المسائي' };
 function psWeekdayOf(ds){ return (new Date(ds+'T00:00:00Z').getUTCDay()+1)%7; }   // السبت=0
 function psWeekRange(){ const wd=psWeekdayOf(S.today); const start=addDaysStr(S.today,-wd); return { start, end:addDaysStr(start,6) }; }

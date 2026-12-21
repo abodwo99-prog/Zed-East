@@ -1806,7 +1806,7 @@ function tabsForRoleBase(role){
   if(role==='waste_sv') return [['waste','رفع المخلفات']];
   if(role==='supervisor') return [['today','قائمة اليوم'],['verify','التحقق من الهوية'],['violations','مخالفات العملاء']];
   if(role==='hk_manager') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['violations','مخالفات العملاء'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة'],['tasks','المهمات المجدولة']];
-  if(role==='opm_sv') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['attendance','الحضور'],['violations','مخالفات العملاء']];
+  if(role==='opm_sv') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['attendance','الحضور'],['tasks','المهمات المجدولة'],['violations','مخالفات العملاء']];
   if(role==='hk_admin') return [['distribution','توزيع المسئولين'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   if(role==='hk_senior_supervisor') return [['distribution','التوزيع واعتماد المهمات'],['violations','مخالفات العملاء'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   return [];
@@ -3115,7 +3115,7 @@ function renderTabBodyInner(){
     case 'fscaff': return renderFScaff();
     case 'fverify': return renderFVerify();
     case 'waste': return renderWaste();
-    case 'tasks': return S.profile.role==='hk_manager' ? renderTasksManager() : (S.tasksQr ? renderTasksQrView() : renderTasksAdmin());
+    case 'tasks': return S.profile.role==='opm_sv' ? renderTasksOpmSv() : S.profile.role==='hk_manager' ? renderTasksManager() : (S.tasksQr ? renderTasksQrView() : renderTasksAdmin());
     case 'zones': return renderZones();
     case 'violations': return renderViolations();
     case 'urgent': return renderUrgent();
@@ -3147,7 +3147,7 @@ function bindTabEvents(){
     case 'fscaff': bindFScaff(); break;
     case 'fverify': bindFVerify(); break;
     case 'waste': bindWaste(); break;
-    case 'tasks': if(S.profile.role==='hk_manager') bindTasksManager(); else if(S.tasksQr) bindTasksQrView(); else bindTasksAdmin(); break;
+    case 'tasks': if(S.profile.role==='opm_sv') bindTasksOpmSv(); else if(S.profile.role==='hk_manager') bindTasksManager(); else if(S.tasksQr) bindTasksQrView(); else bindTasksAdmin(); break;
     case 'zones': bindZones(); break;
     case 'violations': bindViolations(); break;
     case 'urgent': bindUrgent(); break;
@@ -5697,6 +5697,31 @@ function renderSeniorSection(){
     ${note?`<p style="color:var(--amber);font-size:13px;">${note}</p>`:''}
     ${cards.length? `<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;">${cards.join('')}</div>` : `<p style="color:var(--text-dim);font-size:13px;">لا توجد مهمات مجدولة ${role==='hk_senior_supervisor'?'على زونك':''} النهاردة.</p>`}
   </div>`;
+}
+// مشرف OPM: بيشوف مهمات النهارده وبيعدّل حالتها عند الحاجة (بسبب إلزامي) — وبيوصل إشعار لمدير الموقع والإدارة
+function renderTasksOpmSv(){
+  const due=sortedTaskLists().filter(l=>l.active!==false && taskDueToday(l) && taskRunOf(l.id));
+  const rows=due.map(l=>{
+    const run=taskRunOf(l.id); const {done,total}=taskProgress(l); const z=zoneOfList(l.id);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap;">
+      <span style="font-size:13px;"><b>${esc(l.name)}</b> <span class="tag-shift ${l.shift||'both'}">${SHIFT_LABEL[l.shift||'both']}</span>${z?` <span class="tag-shift both">${esc(z.name)}</span>`:''} ${taskTimerHtml(l)}<br><span style="font-size:11.5px;color:var(--text-dim);">${done}/${total} بند${run.assigned_to?' · '+esc(shownName(run.assigned_to)):''}</span></span>
+      <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${taskRunBadge(run)}
+        <select data-opmsv-task="${run.id}" style="border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px;"><option value="">— تعديل الحالة —</option><option value="completed" ${run.status==='completed'?'disabled':''}>اعتمادها كمكتملة</option><option value="incomplete" ${run.status!=='completed'?'disabled':''}>إعادتها غير مكتملة</option></select></span>
+    </div>`; }).join('');
+  return `<div class="card" style="margin-bottom:16px;"><h3 style="margin-top:0;">المهمات المجدولة اليوم</h3>
+    <p style="font-size:11.5px;color:var(--text-dim);margin-top:-6px;line-height:1.8;">تقدر تعدّل حالة أي مهمة عند الحاجة — لازم تكتب السبب، وبيوصل إشعار لمدير الموقع والإدارة.</p>
+    ${rows||'<p style="color:var(--text-dim);font-size:13px;">لا توجد مهمات مجدولة النهاردة.</p>'}</div>`;
+}
+function bindTasksOpmSv(){
+  document.querySelectorAll('[data-opmsv-task]').forEach(sel=>sel.onchange=async ()=>{
+    const runId=sel.dataset.opmsvTask, status=sel.value; if(!status) return;
+    const note=(prompt('سبب تعديل الحالة (إلزامي — هيوصل لمدير الموقع):')||'').trim();
+    if(!note){ toast('اكتب السبب الأول',false); render(); return; }
+    sel.disabled=true;
+    const {error}=await sb.rpc('opm_sv_set_task_status',{ p_run_id:runId, p_status:status, p_note:note });
+    if(error){ toast('حصل خطأ: '+error.message,false); render(); return; }
+    await loadTaskData(); render(); toast('تم تعديل الحالة وإرسال إشعار لمدير الموقع',true);
+  });
 }
 function renderTasksManager(){
   const due=sortedTaskLists().filter(l=>l.active!==false && taskDueToday(l));

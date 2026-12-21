@@ -7198,9 +7198,11 @@ function renderZones(){
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${ids.length? ids.map(id=>{ const l=(S.taskLists||[]).find(x=>x.id===id); return l? `<span class="badge done" style="gap:6px;">${esc(l.name)} <button data-zn-rm="${z.id}|${l.id}" style="border:none;background:none;color:var(--coral);cursor:pointer;font-weight:900;">✕</button></span>` : ''; }).join('') : '<span style="font-size:12.5px;color:var(--text-dim);">لا توجد مهام مربوطة</span>'}</div>
       <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;"><select data-zn-pick="${z.id}" style="border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:200px;"><option value="">— اختار قائمة مهام —</option>${free.map(l=>`<option value="${l.id}">${esc(l.name)} (${SHIFT_LABEL[l.shift||'both']})</option>`).join('')}</select><button class="primary-btn" data-zn-add="${z.id}">${ICON.plus(13)} ربط بالزون</button></div>
     </div>`;
-  }).join('');
+  }).join('') + `<div style="margin-top:6px;"><button class="primary-btn" id="zn-new">${ICON.plus()} إضافة زون جديد</button></div>`;
 }
 function bindZones(){
+  const nz=document.getElementById('zn-new');
+  if(nz) nz.onclick=async ()=>{ nz.disabled=true; const n=(S.hkZones||[]).reduce((m,z)=>Math.max(m,+z.number||0),0)+1; if(await dbInsert('hk_zones',[{ id:'zone_'+n, number:n, name:'زون ('+n+')' }])){ await loadZoneData(); render(); toast('تمت إضافة زون ('+n+')',true); } else nz.disabled=false; };
   const seed=document.getElementById('zn-seed');
   if(seed) seed.onclick=async ()=>{ seed.disabled=true; const rows=[1,2,3,4,5,6,7].map(n=>({ id:'zone_'+n, number:n, name:'زون ('+n+')' })); if(await dbInsert('hk_zones',rows)){ await loadZoneData(); render(); toast('تم إنشاء الزونات',true); } else seed.disabled=false; };
   document.querySelectorAll('[data-zn-save]').forEach(b=>b.onclick=async ()=>{ const id=b.dataset.znSave; const name=document.querySelector(`[data-zn-name="${id}"]`).value.trim(); if(!name){ toast('اكتب اسم الزون',false); return; } if(await dbUpdate('hk_zones', id, { name })){ await loadZoneData(); render(); toast('تم الحفظ',true); } });

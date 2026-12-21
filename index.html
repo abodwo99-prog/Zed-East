@@ -1642,10 +1642,11 @@ function zoneById(id){ return (S.hkZones||[]).find(z=>z.id===id)||null; }
 function zoneOfList(listId){ const x=(S.zoneTasks||[]).find(t=>t.list_id===listId); return x? zoneById(x.zone_id):null; }
 function zoneListIds(zoneId){ return (S.zoneTasks||[]).filter(x=>x.zone_id===zoneId).map(x=>x.list_id); }
 function myShiftOf(userId){ const p=presenceOf(userId); return (p && p.present===true) ? (p.shift||'morning') : null; }
+function supAssignsOf(userId, shift){ const sh=shift||myShiftOf(userId); return (S.supAssign||[]).filter(a=>a.supervisor_id===userId && a.shift===sh); }
 function supAssignOf(userId, shift){ const sh=shift||myShiftOf(userId); return (S.supAssign||[]).find(a=>a.supervisor_id===userId && a.shift===sh) || null; }
 function seniorZonesOf(userId, shift){ const sh=shift||myShiftOf(userId); return (S.zoneAssign||[]).filter(x=>x.senior_id===userId && x.shift===sh).map(x=>zoneById(x.zone_id)).filter(Boolean); }
 function seniorZoneOf(userId, shift){ const sh=shift||myShiftOf(userId); const a=(S.zoneAssign||[]).find(x=>x.senior_id===userId && x.shift===sh); return a? zoneById(a.zone_id):null; }
-function supScopeOf(userId){ const a=supAssignOf(userId); if(a) return a.kind==='units'?'units':'general_areas'; const p=presenceOf(userId); return (p&&p.scope)||'general_areas'; }
+function supScopeOf(userId){ const as=supAssignsOf(userId); if(as.length) return as.some(x=>x.kind==='zone')?'general_areas':'units'; const p=presenceOf(userId); return (p&&p.scope)||'general_areas'; }
 function runAllowedFor(userId, l){ const run=taskRunOf(l.id); return !(run && run.assigned_to && run.assigned_to!==userId); }
 // أي قائمة السنيور أسندها له صراحةً لازم تظهر عنده، حتى لو القائمة تابعة لزون تاني
 function explicitTasksFor(userId){
@@ -1659,9 +1660,9 @@ function tasksForSupervisorBase(userId, shift){
   const sh=shift||myShiftOf(userId); const base=tasksForShift(sh);
   // المسائية: من غير زونات — كل مهام المسائي لكل الحاضرين (ما عدا مشرف الوحدات)
   if(sh==='evening') return supScopeOf(userId)==='units' ? [] : base.filter(l=>runAllowedFor(userId,l));
-  const a=supAssignOf(userId, shift);
-  if(a && a.kind==='units') return [];
-  if(a && a.kind==='zone'){ const ids=zoneListIds(a.zone_id); return base.filter(l=>ids.includes(l.id) && runAllowedFor(userId,l)); }
+  const as=supAssignsOf(userId, shift); const zas=as.filter(x=>x.kind==='zone');
+  if(as.length && !zas.length) return [];   // مشرف وحدات بس
+  if(zas.length){ const ids=zas.flatMap(x=>zoneListIds(x.zone_id)); return base.filter(l=>ids.includes(l.id) && runAllowedFor(userId,l)); }
   const linked=new Set((S.zoneTasks||[]).map(x=>x.list_id));
   return base.filter(l=>!linked.has(l.id) && runAllowedFor(userId,l));
 }
@@ -1806,7 +1807,7 @@ function tabsForRoleBase(role){
   if(role==='waste_sv') return [['waste','رفع المخلفات']];
   if(role==='supervisor') return [['today','قائمة اليوم'],['verify','التحقق من الهوية'],['violations','مخالفات العملاء']];
   if(role==='hk_manager') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['violations','مخالفات العملاء'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة'],['tasks','المهمات المجدولة']];
-  if(role==='opm_sv') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['attendance','الحضور'],['tasks','المهمات المجدولة'],['violations','مخالفات العملاء']];
+  if(role==='opm_sv') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['attendance','الحضور'],['tasks','المهمات المجدولة'],['complaints','الشكاوى'],['waste','رفع المخلفات'],['violations','مخالفات العملاء']];
   if(role==='hk_admin') return [['distribution','توزيع المسئولين'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   if(role==='hk_senior_supervisor') return [['distribution','التوزيع واعتماد المهمات'],['violations','مخالفات العملاء'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   return [];
@@ -3114,7 +3115,7 @@ function renderTabBodyInner(){
     case 'facade': return renderFacade();
     case 'fscaff': return renderFScaff();
     case 'fverify': return renderFVerify();
-    case 'waste': return renderWaste();
+    case 'waste': return S.profile.role==='opm_sv' ? renderWasteOpmSv() : renderWaste();
     case 'tasks': return S.profile.role==='opm_sv' ? renderTasksOpmSv() : S.profile.role==='hk_manager' ? renderTasksManager() : (S.tasksQr ? renderTasksQrView() : renderTasksAdmin());
     case 'zones': return renderZones();
     case 'violations': return renderViolations();
@@ -3146,7 +3147,7 @@ function bindTabEvents(){
     case 'facade': bindFacade(); break;
     case 'fscaff': bindFScaff(); break;
     case 'fverify': bindFVerify(); break;
-    case 'waste': bindWaste(); break;
+    case 'waste': if(S.profile.role==='opm_sv') bindSvc('waste'); else bindWaste(); break;
     case 'tasks': if(S.profile.role==='opm_sv') bindTasksOpmSv(); else if(S.profile.role==='hk_manager') bindTasksManager(); else if(S.tasksQr) bindTasksQrView(); else bindTasksAdmin(); break;
     case 'zones': bindZones(); break;
     case 'violations': bindViolations(); break;
@@ -3612,6 +3613,7 @@ function renderOrgChart(){
     const seniors=rows.filter(p=>roleOf(p.user_id)==='hk_senior_supervisor');
     const sups=rows.filter(p=>roleOf(p.user_id)==='supervisor');
     const asg=id=>(S.supAssign||[]).find(a=>a.shift===sh && a.supervisor_id===id);
+    const asgAll=id=>(S.supAssign||[]).filter(a=>a.shift===sh && a.supervisor_id===id);
     const used=new Set();
     const col=(head,members)=>`<div style="display:flex;flex-direction:column;align-items:center;margin:4px 8px;">${head}${members.length? vline+members.join('') : ''}</div>`;
     let cols;
@@ -3624,14 +3626,14 @@ function renderOrgChart(){
       if(units.length) cols.push(col(`<div style="${box('var(--blue-light)','var(--blue)','var(--blue)')}">🔑 مشرفو وحدات</div>`, units.map(v=>supBox(v.user_id,sh,''))));
     } else {
     // مفيش مشرف أول في العرض: مدير الموقع ← الزون ← المشرفين
-    const zoneIds=[...new Set(sups.map(v=>asg(v.user_id)).filter(a=>a&&a.kind==='zone').map(a=>a.zone_id))];
+    const zoneIds=[...new Set(sups.flatMap(v=>asgAll(v.user_id)).filter(a=>a&&a.kind==='zone').map(a=>a.zone_id))];
     cols=zoneIds.map(zid=>{
       const z=zoneById(zid);
-      const mem=sups.filter(v=>{ const a=asg(v.user_id); return a && a.kind==='zone' && a.zone_id===zid; });
+      const mem=sups.filter(v=>asgAll(v.user_id).some(a=>a.kind==='zone' && a.zone_id===zid));
       mem.forEach(v=>used.add(v.user_id));
       return col(`<div style="${box('var(--paper)','var(--ink)','var(--mint)')}">📍 ${z?esc(z.name):'زون'}</div>`, mem.map(v=>supBox(v.user_id,sh,'')));
     });
-    const units=sups.filter(v=>{ const a=asg(v.user_id); return a && a.kind==='units'; }); units.forEach(v=>used.add(v.user_id));
+    const units=sups.filter(v=>{ const as=asgAll(v.user_id); return as.length && !as.some(a=>a.kind==='zone') && as.some(a=>a.kind==='units'); }); units.forEach(v=>used.add(v.user_id));
     if(units.length) cols.push(col(`<div style="${box('var(--blue-light)','var(--blue)','var(--blue)')}">🔑 مشرفو وحدات</div>`, units.map(v=>supBox(v.user_id,sh,''))));
     const rest=sups.filter(v=>!used.has(v.user_id));
     if(rest.length) cols.push(col(`<div style="${box('var(--amber-light)','var(--amber)','var(--amber)')}">⏳ لسه ما اتوزعوش</div>`, rest.map(v=>{ const a=asg(v.user_id); const z=a&&a.kind==='zone'?zoneById(a.zone_id):null; return supBox(v.user_id,sh, z? z.name:''); })));
@@ -4741,7 +4743,7 @@ function renderSvcList(svc, l, isMgr, canMark){
 function renderSvcSection(svc){
   const cfg=SVC[svc]; const role=S.profile.role;
   const isMgr = role==='admin'||role==='opm'; const isSV = role===cfg.role;
-  const lists=svcListsOf(svc); const canMark = isMgr || isSV;
+  const lists=svcListsOf(svc); const canMark = isMgr || isSV || (role==='opm_sv' && svc==='waste');
   let tot=0, dn=0; lists.forEach(l=>{ const p=svcProgress(l.id); tot+=p.total; dn+=p.done; });
   const overall = tot? Math.round(dn*100/tot) : 0;
   const rows = (S.svcPresence||[]).filter(p=>p.service===svc).slice(0,40);
@@ -4832,6 +4834,8 @@ function bindSvc(svc){
 async function svcToggle(itemId){
   const it=(S.svcItems||[]).find(x=>x.id===itemId); if(!it) return;
   const role=S.profile.role; const isMgr=role==='admin'||role==='opm'; const isSV=role===SVC[it.service].role;
+  const isOpmSv=(role==='opm_sv' && it.service==='waste');
+  if(isOpmSv && it.done && it.done_at && cairoDayOf(it.done_at)!==S.today){ toast('مينفعش تعدّل رفع مخلفات من يوم تاني',false); return; }
   let patch;
   if(!it.done){
     let name=S.profile.full_name||'', shift=null;
@@ -4866,6 +4870,10 @@ function renderFacade(){
 function bindFacade(){ bindSvcRepBtn('facade'); bindSvc('facade'); if(S.profile.role!=='facade_sv') bindFacadeOld(); }
 function renderPest(){ if(SITE==='zec') return svcRepBtn('pest') + renderPestSched() + renderSvcSection('pest'); return svcRepBtn('pest') + renderPestSched() + renderSvcSection('pest') + '<div class="section-title"><h2>طلبات مكافحة الحشرات</h2></div>' + renderPestOld(); }
 function bindPest(){ bindSvcRepBtn('pest'); bindPestSched(); bindSvc('pest'); if(SITE!=='zec') bindPestOld(); }
+// مشرف OPM: بيأكّد رفع المخلفات من أيقونة البند — في يوم الرفع فقط (السيرفر بيمنع أي تعديل على يوم تاني)
+function renderWasteOpmSv(){
+  return `<div class="card" style="margin-bottom:14px;"><p style="font-size:12.5px;color:var(--text-dim);line-height:1.8;margin:0;">دوس على أيقونة البند لتأكيد إن المخلفات اترفعت. التأكيد بيتسجّل باسمك وتاريخ النهارده، ومينفعش تعدّل رفع من يوم قبل كده.</p></div>`+renderSvcSection('waste');
+}
 function renderWaste(){ const isMgrW=(S.profile.role==='admin'||S.profile.role==='opm'); return (isMgrW?'<div class="toolbar" style="margin-bottom:10px;"><button class="primary-btn" id="waste-report">📊 تقارير رفع المخلفات (يوم بيوم)</button></div>':'') + renderSvcSection('waste') + '<div class="section-title"><h2>أعمال رفع المخلفات</h2></div>' + renderWasteOld(); }
 function bindWaste(){ bindSvc('waste'); bindWasteOld(); const wr=document.getElementById('waste-report'); if(wr) wr.onclick=()=>{ S.modal={type:'wasteReport'}; loadWasteReport(S.today,'waste'); }; }
 function renderFacadeOld(){
@@ -5202,7 +5210,7 @@ function buildPrintPreview(){
 /* ============================= ATTENDANCE ============================= */
 function renderAttendance(){
   const role=S.profile.role; const isApprover = role==='admin'||role==='opm';
-  const canRecord = role!=='hk_manager' && role!=='opm_sv';
+  const canRecord = role!=='opm_sv';
   const list = S.attendance.filter(a=>a.date===S.attendanceDate);
   const pendingAll = (S.attEditReqs||[]).filter(r=>r.status==='pending');
   const COUNTS = [['site_manager_count','مدير موقع'],['site_admin_count','إداري موقع'],['senior_supervisor_count','مشرف أول'],['supervisor_count','مشرف'],['worker_count','عامل']];
@@ -5300,7 +5308,7 @@ function renderComplaints(){
   const list = S.complaints.filter(c=>!S.unitQ||fmUnitMatch(c.unit_code)).sort((a,b)=> a.date<b.date?1:-1);
   const pending = list.filter(c=>c.status==='pending');
   return `
-  <div class="toolbar"><button class="primary-btn" id="cx-add">${ICON.plus()} تسجيل شكوى جديدة</button></div>
+  ${S.profile.role==='opm_sv'?'':`<div class="toolbar"><button class="primary-btn" id="cx-add">${ICON.plus()} تسجيل شكوى جديدة</button></div>`}
   <div class="stat-row">
     <div class="stat coral"><div class="num">${pending.length}</div><div class="lbl">شكاوى قيد المتابعة</div></div>
     <div class="stat mint"><div class="num">${list.length-pending.length}</div><div class="lbl">شكاوى تم حلها</div></div>
@@ -5312,17 +5320,17 @@ function renderComplaints(){
         ${c.status==='resolved'?'<span class="badge done"><span class="dot"></span>تم الحل</span>':'<span class="badge pending"><span class="dot"></span>قيد المتابعة</span>'}
         <div style="color:var(--text-dim);font-size:11.5px;margin-top:3px;">${c.date} — ${CHANNEL_LABEL[c.channel]||c.channel}</div>
       </div>
-      <div style="display:flex;gap:6px;">
+      ${S.profile.role==='opm_sv'?'':`<div style="display:flex;gap:6px;">
         <button class="ghost-btn" data-edit-complaint="${c.id}">تعديل</button>
         ${c.status==='pending'?`<button class="ghost-btn" data-resolve-complaint="${c.id}">تسجيل الحل</button>`:''}
-      </div>
+      </div>`}
     </div>
     <div style="white-space:pre-wrap;line-height:1.7;font-size:13.5px;">${esc(c.description)}</div>
     ${c.status==='resolved'?`<div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:13px;"><b style="color:var(--mint);">الحل: </b><span style="white-space:pre-wrap;line-height:1.7;">${esc(c.resolution_notes||'')}</span></div>`:''}
   </div>`).join('') : `<div class="empty-state" style="padding:24px;">لا توجد شكاوى مسجلة</div>`}`;
 }
 function bindComplaints(){
-  document.getElementById('cx-add').onclick=()=>{ S.modal={type:'addComplaint'}; render(); };
+  const cxAdd=document.getElementById('cx-add'); if(cxAdd) cxAdd.onclick=()=>{ S.modal={type:'addComplaint'}; render(); };
   document.querySelectorAll('[data-resolve-complaint]').forEach(b=>b.onclick=()=>{ S.modal={type:'resolveComplaint', id:b.dataset.resolveComplaint}; render(); });
   document.querySelectorAll('[data-edit-complaint]').forEach(b=>b.onclick=()=>{ S.modal={type:'editComplaint', id:b.dataset.editComplaint}; render(); });
 }
@@ -5501,7 +5509,7 @@ function renderDistribution(){
   let html='';
   const isTop = role==='admin'||role==='opm';
   if(isTop||role==='hk_manager') html += renderManagerSection() + renderAssignmentSection() + renderManagerTaskAssign();
-  if(isTop||role==='hk_admin'||isViewer()) html += renderPresenceSection();
+  if(isTop||role==='hk_admin'||role==='hk_manager'||isViewer()) html += renderPresenceSection();
   if(role==='hk_senior_supervisor') html += renderSeniorZoneSection();
   if(isTop||role==='hk_manager'||role==='hk_senior_supervisor') html += renderSeniorSection();
   if(isTop||['hk_manager','hk_admin','hk_senior_supervisor'].includes(role)) html += renderWorkerCountsView();
@@ -5752,12 +5760,12 @@ function renderManagerTaskAssign(){
   if(!S.distSession) return '';
   const roleOf=id=>((S.users||[]).find(u=>u.id===id)||{}).role;
   const part=sh=>{
-    const sups=(S.presence||[]).filter(p=>p.present===true && (p.shift||'morning')===sh && roleOf(p.user_id)==='supervisor' && ((supAssignOf(p.user_id,sh)||{}).kind!=='units'));
+    const sups=(S.presence||[]).filter(p=>p.present===true && (p.shift||'morning')===sh && roleOf(p.user_id)==='supervisor' && (()=>{ const as=supAssignsOf(p.user_id,sh); return !(as.length && !as.some(x=>x.kind==='zone')); })());
     const lists=tasksForShift(sh).filter(l=>taskRunOf(l.id));
     const rows=lists.map(l=>{
       const run=taskRunOf(l.id); const locked=run.status==='completed';
       const zt=(S.zoneTasks||[]).find(x=>x.list_id===l.id);
-      const zoneSups=zt? sups.filter(p=>{ const a=supAssignOf(p.user_id,sh); return a && a.kind==='zone' && a.zone_id===zt.zone_id; }) : [];
+      const zoneSups=zt? sups.filter(p=>supAssignsOf(p.user_id,sh).some(a=>a.kind==='zone' && a.zone_id===zt.zone_id)) : [];
       const pool=zoneSups.length? zoneSups : sups;
       const opts=pool.map(p=>`<option value="${p.user_id}" ${run.assigned_to===p.user_id?'selected':''}>${esc(shownName(p.user_id))}</option>`).join('');
       const extra=(run.assigned_to && !pool.some(p=>p.user_id===run.assigned_to))? `<option value="${run.assigned_to}" selected>${esc(shownName(run.assigned_to))}</option>` : '';
@@ -5793,11 +5801,12 @@ function renderAssignmentSection(){
       return `<div style="padding:7px 0;border-bottom:1px dashed var(--line);"><div style="font-size:13px;font-weight:700;margin-bottom:3px;">${esc(shownName(p.user_id))}</div><div>${chips||'<span style="font-size:12px;color:var(--text-dim);">مفيش زونات</span>'}</div></div>`;
     };
     const supRow=p=>{
-      const a=(S.supAssign||[]).find(x=>x.shift===sh && x.supervisor_id===p.user_id);
-      const cur=a? (a.kind==='units'?'units':a.zone_id):'';
-      const label=a? (a.kind==='units'?'مشرف وحدات':'مشرف أماكن '+((zoneById(a.zone_id)||{}).name||'')) : 'لم يُحدد';
-      const warn=hasSeniors() && a && a.kind==='zone' && !(S.zoneAssign||[]).some(x=>x.shift===sh && x.zone_id===a.zone_id);
-      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap;"><span style="font-size:13px;">${esc(shownName(p.user_id))}${warn?' <span style="color:var(--amber);font-size:11px;">(مفيش مشرف أول على الزون ده)</span>':''}</span>${isMgr? `<select data-sup-asg="${sh}|${p.user_id}" style="${selStyle}"><option value="">— لم يُحدد —</option>${zones.map(zz=>`<option value="${zz.id}" ${cur===zz.id?'selected':''}>مشرف أماكن ${esc(zz.name)}</option>`).join('')}<option value="units" ${cur==='units'?'selected':''}>مشرف وحدات</option></select>` : `<b style="font-size:12.5px;">${esc(label)}</b>`}</div>`;
+      const as=supAssignsOf(p.user_id,sh);
+      const zIds=as.filter(x=>x.kind==='zone').map(x=>x.zone_id); const isUnits=as.some(x=>x.kind==='units');
+      const chip=(val,txt,on)=>`<label style="display:inline-flex;align-items:center;gap:4px;border:1px solid ${on?'var(--brand)':'var(--line)'};background:${on?'var(--mint-light)':'var(--paper)'};border-radius:999px;padding:3px 9px;font-size:12px;margin:2px;"><input type="checkbox" data-sup-tog="${sh}|${p.user_id}|${val}" ${on?'checked':''} ${isMgr?'':'disabled'}> ${esc(txt)}</label>`;
+      const chips=zones.map(z=>chip(z.id,z.name,zIds.includes(z.id))).join('')+chip('units','مشرف وحدات',isUnits);
+      const warn=hasSeniors() && zIds.some(z=>!(S.zoneAssign||[]).some(x=>x.shift===sh && x.zone_id===z));
+      return `<div style="padding:7px 0;border-bottom:1px dashed var(--line);"><div style="font-size:13px;font-weight:700;margin-bottom:3px;">${esc(shownName(p.user_id))}${warn?' <span style="color:var(--amber);font-size:11px;">(مفيش مشرف أول على الزون ده)</span>':''}${!as.length?' <span style="font-size:11px;color:var(--text-dim);font-weight:500;">— لم يُحدد</span>':''}</div><div>${chips}</div></div>`;
     };
     return `<div style="margin-top:12px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:13.5px;">الوردية ${PRES_WINDOWS[sh].name}</b></div>
       ${(seniors.length||sups.length)? `<div class="grid-2" style="display:grid;grid-template-columns:${hasSeniors()?'1fr 1fr':'1fr'};gap:16px;">${hasSeniors()?`<div><h4 style="font-size:13px;margin:0 0 4px;">المشرفون الأوائل ← الزون</h4>${seniors.map(senRow).join('')||'<p style="font-size:12px;color:var(--text-dim);">لا يوجد</p>'}</div>`:''}<div><h4 style="font-size:13px;margin:0 0 4px;">المشرفون ← زون أو وحدات</h4>${sups.map(supRow).join('')||'<p style="font-size:12px;color:var(--text-dim);">لا يوجد</p>'}</div></div>` : '<p style="font-size:12.5px;color:var(--text-dim);margin:4px 0 0;">لسه الإداري ما حضّرش الوردية دي.</p>'}</div>`;
@@ -5857,12 +5866,19 @@ function bindDistributionExtra(){
     }
     await loadZoneData(); render(); toast('تم تحديث زونات المشرف الأول',true);
   });
-  document.querySelectorAll('[data-sup-asg]').forEach(sel=>sel.onchange=async ()=>{
-    const [sh,userId]=sel.dataset.supAsg.split('|'); const v=sel.value; sel.disabled=true;
+  document.querySelectorAll('[data-sup-tog]').forEach(cb=>cb.onchange=async ()=>{
+    const [sh,userId,val]=cb.dataset.supTog.split('|'); const on=cb.checked; cb.disabled=true;
     if(!windowGate(sh,'التوزيع')){ render(); return; }
-    const del=await sb.from('hk_supervisor_assignments').delete().eq('date',S.today).eq('shift',sh).eq('supervisor_id',userId);
-    if(del.error){ toast('حصل خطأ: '+del.error.message,false); sel.disabled=false; return; }
-    if(v){ const ok=await dbInsert('hk_supervisor_assignments',[{ id:uid('hsa'), date:S.today, shift:sh, supervisor_id:userId, kind:(v==='units'?'units':'zone'), zone_id:(v==='units'?null:v), assigned_by:S.session.user.id }]); if(!ok){ await loadZoneData(); render(); return; } }
+    const T='hk_supervisor_assignments';
+    const base=()=>sb.from(T).delete().eq('date',S.today).eq('shift',sh).eq('supervisor_id',userId);
+    let err=null;
+    if(!on){ ({error:err}= val==='units' ? await base().eq('kind','units') : await base().eq('zone_id',val)); }
+    else {
+      // وحدات وزونات مش بيجتمعوا: اختيار واحد منهم بيشيل التاني
+      ({error:err}= val==='units' ? await base().eq('kind','zone') : await base().eq('kind','units'));
+      if(!err){ const ok=await dbInsert(T,[{ id:uid('hsa'), date:S.today, shift:sh, supervisor_id:userId, kind:(val==='units'?'units':'zone'), zone_id:(val==='units'?null:val), assigned_by:S.session.user.id }]); if(!ok){ await loadZoneData(); render(); return; } }
+    }
+    if(err){ toast('حصل خطأ: '+err.message,false); await loadZoneData(); render(); return; }
     await loadZoneData(); render(); toast('تم التحديد',true);
   });
   document.querySelectorAll('[data-task-assign]').forEach(sel=>sel.onchange=async ()=>{
@@ -7744,8 +7760,7 @@ function renderSupervisorTodayBase(){
 
   // مشرف أماكن عامة: المهمات المجدولة بتاعت وردية الحضور
   const lists = tasksForSupervisor(uidMe, myShift);
-  const _asg = supAssignOf(uidMe, myShift);
-  const zlabel = (_asg && _asg.kind==='zone') ? ' '+((zoneById(_asg.zone_id)||{}).name||'') : '';
+  const zlabel = (()=>{ const zn=supAssignsOf(uidMe, myShift).filter(x=>x.kind==='zone').map(x=>(zoneById(x.zone_id)||{}).name).filter(Boolean); return zn.length? ' '+zn.join(' + ') : ''; })();
   let tot=0, don=0; lists.forEach(l=>{ const p=taskProgress(l); if(p.run){ tot++; if(p.run.status==='completed'||p.run.supervisor_marked_done) don++; } });
   let html = head(`أنت النهاردة مشرف أماكن${zlabel||' عامة'} — الوردية: ${SHIFT_LABEL[myShift]||''}`) + supExtras();
   html += `<div class="stat-row"><div class="stat amber"><div class="num">${don}/${tot}</div><div class="lbl">مهمات مجدولة منتهية</div></div></div>`;
@@ -8989,7 +9004,7 @@ async function loadRoleData(){
   if(role==='facade_sv'){ jobs.facade = dbSelect('facade_works'); jobs.orders = dbSelect('paid_service_orders'); }
   if(role==='pest_sv') jobs.pest = dbSelect('pest_control_requests');
   if(role==='waste_sv') jobs.waste = dbSelect('waste_removal_jobs');
-  if(isMgmt || role==='fm_dispatcher') jobs.complaints = dbSelect('complaints');
+  if(isMgmt || role==='fm_dispatcher' || isOpmSvR) jobs.complaints = dbSelect('complaints');
   if(isMgmt){
     jobs.suppliers = dbSelect('suppliers');
     jobs.supplierKpi = dbSelect('supplier_kpi');

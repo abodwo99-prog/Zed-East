@@ -2040,6 +2040,7 @@ function fvAdm(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='op
 function fvCairoMin(){ const p=new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date()); const g=k=>+(p.find(x=>x.type===k)||{}).value||0; return (g('hour')%24)*60+g('minute'); }
 const FV_ENROL_CUTOFF_MIN=10*60; // تسجيل الوجوه الصباحي بيقفل 10:00 ص بتوقيت القاهرة (الأدمن وOPM مستثنيين)
 function fvEnrolOpen(){ return fvAdm() || testOn() || fvCairoMin()<FV_ENROL_CUTOFF_MIN; }
+function fvOpmSvZec(){ return SITE==='zec' && !!(S.profile&&S.profile.role==='opm_sv'); }
 function fvStaff(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'||r==='hk_manager'; }
 function fvMyCheck(){ const v=S.verify; if(!S.session||!v.session) return null; return (v.checks||[]).find(c=>c.supervisor_id===S.session.user.id)||null; }
 function fvLeftMs(){ const d=S.verify.session&&S.verify.session.call_deadline; return d? new Date(d).getTime()-Date.now() : 0; }
@@ -2053,7 +2054,7 @@ async function loadVerify(isTick){
   if(fvStaff() && !(S.cardHolders&&S.cardHolders.length)){ try{ await loadCardHolders(); }catch(e){} }
   let faces=v.faces||[];
   const _isSup=!!(S.profile&&S.profile.role==='supervisor');
-  if(session && (fvStaff()||_isSup) && S.tab==='verify' && (!isTick || Date.now()-(v.facesAt||0)>90000)){
+  if(session && (fvStaff()||_isSup||fvOpmSvZec()) && S.tab==='verify' && (!isTick || Date.now()-(v.facesAt||0)>90000)){
     let qf=sb.from('verify_faces').select('id,kind,label_user_id,thumb,created_at,owner_id,gender').eq('date',S.today).order('created_at');
     if(_isSup) qf=qf.eq('owner_id',S.session.user.id);
     const f=await q(()=>qf);
@@ -2478,13 +2479,25 @@ async function fvFlipGender(id){
   if(error){ toast('تعذّر التعديل: '+error.message,false); return; }
   f.gender=ng; render();
 }
+function fvOpmSvPhotosHtml(ses){   // النادي: مشرف OPM يشوف صور الوجوه (عرض فقط)
+  const v=S.verify, wF=(v.faces||[]).filter(f=>f.kind==='worker'), sF=(v.faces||[]).filter(f=>f.kind==='supervisor');
+  let h=`<div class="section-title"><h2>صور عمالة اليوم</h2></div>`;
+  const groups=new Map();
+  wF.forEach(f=>{ const k=f.owner_id||'-'; if(!groups.has(k)) groups.set(k,{ m:[], f:[], u:[] }); groups.get(k)[f.gender==='m'?'m':f.gender==='f'?'f':'u'].push(f.thumb); });
+  if(!groups.size) h+='<div class="card" style="margin-bottom:14px;"><div style="font-size:13px;color:var(--text-dim);">لم يتم مسح عمالة اليوم لسه</div></div>';
+  else h+=[...groups.entries()].map(([k,g])=>`<div class="card" style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${k==='-'?'تسجيل قديم (بدون مشرف)':esc(shownNameRaw(k)||'بدون اسم')}</b><span style="font-size:13px;">ولاد <b>${g.m.length}</b> · بنات <b>${g.f.length}</b>${g.u.length?` · غير محدد <b>${g.u.length}</b>`:''} · الإجمالي <b>${g.m.length+g.f.length+g.u.length}</b></span></div>${fvThumbs(g.m,'#3b8be6')}${fvThumbs(g.f,'#d6579a')}${fvThumbs(g.u,'#6c757d')}</div>`).join('');
+  if(sF.length) h+=`<div class="section-title"><h2>صور المشرفين</h2></div><div class="card" style="margin-bottom:14px;"><div style="display:flex;flex-wrap:wrap;gap:10px;">${sF.map(f=>`<div style="text-align:center;"><img data-fvz="1" src="${f.thumb}" style="width:64px;height:64px;border-radius:12px;object-fit:cover;border:2px solid #549C42;cursor:zoom-in;"><div style="font-size:11px;max-width:96px;margin-top:4px;">${esc(f.label_user_id?(shownNameRaw(f.label_user_id)||''):'')}</div></div>`).join('')}</div></div>`;
+  h+=fvReportHtml(ses,v.checks||[]);
+  return h;
+}
 function renderVerify(){
   const role=S.profile.role, v=S.verify, ses=v.session, z=v.zone;
   if(role==='opm_sv'){   // عرض فقط: عدد العمالة والمشرفين من جلسة اليوم، من غير أي زراير أو تعديل
     const w=ses?(+ses.workers_count||0):0, sp=ses?(+ses.supervisors_count||0):0;
     return `<div class="card"><div style="font-weight:900;font-size:16px;margin-bottom:10px;">🪪 التحقق من الهوية — ${esc(S.today)} <span style="font-size:11.5px;color:var(--text-dim);font-weight:600;">(عرض فقط)</span></div>
       ${ses?`<div class="stat-row"><div class="stat blue"><div class="num">${w}</div><div class="lbl">عدد العمالة</div></div><div class="stat blue"><div class="num">${sp}</div><div class="lbl">عدد المشرفين</div></div></div>`:'<div class="empty-state"><span class="em">🧑‍🤝‍🧑</span>مفيش جلسة تحقق النهارده لسه</div>'}
-      <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">الأعداد من جلسة اليوم، ومفيش تعديل من الشاشة دي.</div></div>`;
+      <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">الأعداد من جلسة اليوم، ومفيش تعديل من الشاشة دي.</div></div>`
+      + (SITE==='zec' ? fvOpmSvPhotosHtml(ses) : '');
   }
   const stLabel={ enrolling:'جاري تسجيل الوجوه الصباحية', enrolled:'تم رفع الوجوه الصباحية — جاهز للنداء', calling:'النداء شغّال', closed:'تم إغلاق جلسة اليوم' };
   const note='<div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">الوجوه بتتحذف أوتوماتيك كل يوم، وكل يوم له جلسة خاصة.</div>';

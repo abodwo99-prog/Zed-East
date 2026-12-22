@@ -1719,6 +1719,40 @@ function startTimerTick(){
     if(changed && !S.modal && !hasUnsavedInput()) render();
   },1000);
 }
+// صور المهمة بعد الانتهاء (المشرف بيرفعها بعد ما يخلّص بنود القايمة)
+function taskPhotosOf(runId){ return (S.taskPhotos||[]).filter(x=>x.run_id===runId); }
+function taskPhotoChips(runId, canDel){
+  const ph=taskPhotosOf(runId); if(!ph.length) return '';
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${ph.map((x,i)=>`<span style="display:inline-flex;gap:4px;align-items:center;"><button type="button" class="ghost-btn" style="padding:5px 10px;font-size:12px;" data-view-photo="trp|${x.id}">📷 صورة ${i+1}</button>${(canDel&&x.created_by===S.session.user.id)?`<button type="button" class="ghost-btn" style="padding:5px 8px;font-size:12px;color:var(--coral);" data-trp-del="${x.id}">✕</button>`:''}</span>`).join('')}</div>`;
+}
+function taskPhotoBlock(run,l,locked){
+  const {done,total}=taskProgress(l); const all=total>0 && done>=total;
+  const n=taskPhotosOf(run.id).length;
+  if(!all && !n) return '';
+  const canAdd = all && !locked && n<5 && !isViewer();
+  return `<div style="margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;">
+    <div style="font-size:12.5px;font-weight:800;">📷 صورة بعد الانتهاء ${n?`<span style="font-weight:500;color:var(--text-dim);">(${n}/5)</span>`:''}</div>
+    ${canAdd?`<label class="ghost-btn" style="display:inline-flex;margin-top:6px;cursor:pointer;gap:6px;">${ICON.camera(13)} إضافة صورة<input type="file" accept="image/*" capture="environment" data-trp-add="${run.id}" style="display:none;"></label>`:''}
+    ${taskPhotoChips(run.id, !locked)}
+  </div>`;
+}
+function bindTaskPhotos(){
+  document.querySelectorAll('[data-trp-add]').forEach(inp=>inp.onchange=async()=>{
+    const f=inp.files&&inp.files[0]; if(!f) return; const runId=inp.dataset.trpAdd;
+    if(taskPhotosOf(runId).length>=5){ toast('الحد الأقصى 5 صور',false); return; }
+    const data=await compressImage(f,1000,0.6); if(!data){ toast('تعذّر قراءة الصورة',false); return; }
+    const row={ id:uid('trp'), run_id:runId, photo:data, created_by:S.session.user.id, created_by_name:S.profile.full_name||'', created_at:new Date().toISOString() };
+    if(await dbInsert('task_run_photos',[row])){
+      S._phc=S._phc||{}; S._phc['trp|'+row.id]=data;
+      S.taskPhotos=(S.taskPhotos||[]).concat([{ id:row.id, run_id:runId, created_by:row.created_by, created_by_name:row.created_by_name, created_at:row.created_at }]);
+      toast('تم رفع الصورة',true); render();
+    }
+  });
+  document.querySelectorAll('[data-trp-del]').forEach(b=>b.onclick=async(e)=>{
+    e.stopPropagation(); if(!confirm('تمسح الصورة؟')) return;
+    if(await dbDelete('task_run_photos', b.dataset.trpDel)){ S.taskPhotos=(S.taskPhotos||[]).filter(x=>x.id!==b.dataset.trpDel); render(); }
+  });
+}
 function taskWhoHtml(run){
   if(!run) return '';
   const doers=Array.from(new Set((S.taskRunItems||[]).filter(x=>x.run_id===run.id && x.done && x.done_by).map(x=>x.done_by)));
@@ -3066,7 +3100,7 @@ function bindGlobalEvents(){
   document.querySelectorAll('[data-view-photo]').forEach(b=>b.onclick=(e)=>{
     e.stopPropagation();
     const [k,id]=b.dataset.viewPhoto.split('|');
-    const LZ={ ord:['paid_service_orders','payment_photo','إثبات الدفع'], pest:['pest_control_requests','payment_photo','إثبات الدفع'], inv:['supplier_invoices','photo','صورة الفاتورة'], fac:['facade_works','photo','صورة الإنجاز'], note:['unit_notes','photo','صورة الملاحظة'], sup:['suppliers','contract_photo','صورة العقد'], urg:['urgent_tasks','status_photo','صورة التنفيذ'] };
+    const LZ={ ord:['paid_service_orders','payment_photo','إثبات الدفع'], pest:['pest_control_requests','payment_photo','إثبات الدفع'], inv:['supplier_invoices','photo','صورة الفاتورة'], fac:['facade_works','photo','صورة الإنجاز'], note:['unit_notes','photo','صورة الملاحظة'], trp:['task_run_photos','photo','صورة المهمة'], sup:['suppliers','contract_photo','صورة العقد'], urg:['urgent_tasks','status_photo','صورة التنفيذ'] };
     const z=LZ[k]; if(!z) return;
     const back=(S.modal&&S.modal.type!=='viewPhoto')?S.modal:null; const ck=k+'|'+id; S._phc=S._phc||{};
     if(S._phc[ck]){ S.modal={ type:'viewPhoto', src:S._phc[ck], title:z[2], back }; render(); return; }
@@ -5041,6 +5075,10 @@ async function loadTaskRunItems(){
     all=all.concat(data||[]);
   }
   S.taskRunItems=all;
+  try{   // صور المهام (بيانات خفيفة بس — الصورة نفسها بتتحمّل عند الفتح)
+    let ph=[]; for(let k=0;k<ids.length;k+=25){ const {data,error}=await sb.from('task_run_photos').select('id,run_id,created_by,created_by_name,created_at').in('run_id',ids.slice(k,k+25)); if(error) throw error; ph=ph.concat(data||[]); }
+    S.taskPhotos=ph;
+  }catch(e){ S.taskPhotos=S.taskPhotos||[]; }
 }
 // تحديث خفيف: مهام النهاردة وبنودها بس (بدل تحميل 14 يوم) — بيستخدمه المشرف والمشرف الأول
 async function refreshTodayTasks(){
@@ -5178,6 +5216,7 @@ function renderSupTaskLists(shift){
         ${(!winOpen && !locked)?`<div style="background:var(--amber-light);color:var(--amber);border-radius:9px;padding:8px 12px;font-size:12.5px;margin-bottom:8px;">${w.state==='before'?'القائمة لسه ما فتحتش — هتفتح الساعة '+esc(l.open_time||''):'القائمة اتقفلت'}</div>`:''}
         ${items.length? items.map(it=>{ const ok=taskItemDone(run,it.id); return `<label style="display:flex;gap:10px;align-items:center;padding:10px 6px;border-bottom:1px dashed var(--line);${ok?'background:var(--mint-light);':''}"><input type="checkbox" data-ti-check="${run.id}|${it.id}" ${ok?'checked':''} ${frozen?'disabled':''} style="width:20px;height:20px;flex-shrink:0;"><span style="flex:1;font-size:13.5px;${ok?'color:var(--text-dim);text-decoration:line-through;':''}">${esc(it.name)}</span></label>`; }).join('') : '<p style="color:var(--text-dim);font-size:13px;">القائمة لسه فاضية.</p>'}
         ${taskWhoHtml(run)}
+        ${taskPhotoBlock(run,l,locked)}
         ${locked? `<div style="font-size:12px;color:var(--mint);text-align:center;padding:10px 0 0;">${ICON.check(13)} تم اعتمادها من المشرف الأول</div>`
           : `<button class="${run.supervisor_marked_done?'ghost-btn':'primary-btn'}" style="width:100%;justify-content:center;margin-top:10px;" data-tl-mark="${run.id}" data-marked="${run.supervisor_marked_done?'1':'0'}" ${(!winOpen && !canOverrideClosed())?'disabled':''}>${run.supervisor_marked_done? ICON.check(13)+' تم الانتهاء ✓ (بانتظار اعتماد المشرف الأول) — دوس للتراجع' : 'تم الانتهاء من القائمة'}</button>${(S.profile.role==='hk_senior_supervisor' && run.supervisor_marked_done)?`<button class="primary-btn" style="width:100%;justify-content:center;margin-top:8px;" data-scan-task="${run.id}">✅ اعتماد القائمة — امسح كودها</button>`:''}`}
       </div>
@@ -5687,6 +5726,7 @@ function renderApprovalCard(l){
     <div style="margin:6px 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--text-dim);">البنود المنجزة: ${p.done}/${p.total} ${taskTimerHtml(l)}</div>
     ${opmRejBlock(run)}<div style="margin-bottom:6px;">${taskRunBadge(run)}${(run.review_status==='rejected'&&!marked&&!isDone)?' <span class="badge postponed"><span class="dot"></span>اترجعت لإعادة الفحص'+(run.rework_count?' ('+run.rework_count+')':'')+'</span>':''}</div>
     ${taskWhoHtml(run)}
+    ${taskPhotosOf(run.id).length?`<div style="margin-top:6px;font-size:12px;color:var(--text-dim);">📷 صور المشرف:</div>${taskPhotoChips(run.id,false)}`:''}
     <details data-trev-open="${l.id}" ${S.openTaskRev.has(l.id)?'open':''} style="margin:8px 0;"><summary style="cursor:pointer;font-size:12.5px;color:var(--mint);font-weight:700;">مراجعة البنود اللي اتنفذت (${p.done}/${p.total})</summary><div style="margin-top:6px;">${itemsHtml||'<span style="font-size:12px;color:var(--text-dim);">لا توجد بنود</span>'}</div></details>
     ${isDone? `<button class="primary-btn" style="width:100%;justify-content:center;" disabled>${ICON.check(14)} معتمدة</button>`
       : (taskMissed(l,run) && !canOverrideClosed())? `<button class="ghost-btn" style="width:100%;justify-content:center;" disabled>⛔ القائمة اتقفلت بعد الوقت — الاعتماد للأدمن / OPM بس</button>`
@@ -7788,6 +7828,7 @@ function renderSupervisorTodayBase(){
 }
 function bindSupervisorToday(){
   bindTaskReviewControls();
+  bindTaskPhotos();
   document.querySelectorAll('[data-fv-open]').forEach(b=>b.onclick=()=>{ S.tab='verify'; render(); });
   document.querySelectorAll('[data-view-notes]').forEach(b=>b.onclick=()=>{ S.modal={type:'viewUnitNotes', id:b.dataset.viewNotes}; render(); });
   const rb=document.getElementById('refresh-my-locs');

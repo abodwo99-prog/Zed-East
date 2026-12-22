@@ -2040,7 +2040,7 @@ function fvAdm(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='op
 function fvCairoMin(){ const p=new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date()); const g=k=>+(p.find(x=>x.type===k)||{}).value||0; return (g('hour')%24)*60+g('minute'); }
 const FV_ENROL_CUTOFF_MIN=10*60; // تسجيل الوجوه الصباحي بيقفل 10:00 ص بتوقيت القاهرة (الأدمن وOPM مستثنيين)
 function fvEnrolOpen(){ return fvAdm() || testOn() || fvCairoMin()<FV_ENROL_CUTOFF_MIN; }
-function fvOpmSvZec(){ return SITE==='zec' && !!(S.profile&&S.profile.role==='opm_sv'); }
+function fvOpmSvZec(){ return !!(S.profile&&S.profile.role==='opm_sv'); }
 function fvStaff(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'||r==='hk_manager'; }
 function fvMyCheck(){ const v=S.verify; if(!S.session||!v.session) return null; return (v.checks||[]).find(c=>c.supervisor_id===S.session.user.id)||null; }
 function fvLeftMs(){ const d=S.verify.session&&S.verify.session.call_deadline; return d? new Date(d).getTime()-Date.now() : 0; }
@@ -2497,7 +2497,7 @@ function renderVerify(){
     return `<div class="card"><div style="font-weight:900;font-size:16px;margin-bottom:10px;">🪪 التحقق من الهوية — ${esc(S.today)} <span style="font-size:11.5px;color:var(--text-dim);font-weight:600;">(عرض فقط)</span></div>
       ${ses?`<div class="stat-row"><div class="stat blue"><div class="num">${w}</div><div class="lbl">عدد العمالة</div></div><div class="stat blue"><div class="num">${sp}</div><div class="lbl">عدد المشرفين</div></div></div>`:'<div class="empty-state"><span class="em">🧑‍🤝‍🧑</span>مفيش جلسة تحقق النهارده لسه</div>'}
       <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">الأعداد من جلسة اليوم، ومفيش تعديل من الشاشة دي.</div></div>`
-      + (SITE==='zec' ? fvOpmSvPhotosHtml(ses) : '');
+      + fvOpmSvPhotosHtml(ses);
   }
   const stLabel={ enrolling:'جاري تسجيل الوجوه الصباحية', enrolled:'تم رفع الوجوه الصباحية — جاهز للنداء', calling:'النداء شغّال', closed:'تم إغلاق جلسة اليوم' };
   const note='<div style="font-size:11.5px;color:var(--text-dim);margin-top:8px;">الوجوه بتتحذف أوتوماتيك كل يوم، وكل يوم له جلسة خاصة.</div>';

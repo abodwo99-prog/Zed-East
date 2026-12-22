@@ -1646,7 +1646,7 @@ function supAssignsOf(userId, shift){ const sh=shift||myShiftOf(userId); return 
 function supAssignOf(userId, shift){ const sh=shift||myShiftOf(userId); return (S.supAssign||[]).find(a=>a.supervisor_id===userId && a.shift===sh) || null; }
 function seniorZonesOf(userId, shift){ const sh=shift||myShiftOf(userId); return (S.zoneAssign||[]).filter(x=>x.senior_id===userId && x.shift===sh).map(x=>zoneById(x.zone_id)).filter(Boolean); }
 function seniorZoneOf(userId, shift){ const sh=shift||myShiftOf(userId); const a=(S.zoneAssign||[]).find(x=>x.senior_id===userId && x.shift===sh); return a? zoneById(a.zone_id):null; }
-function supScopeOf(userId){ const as=supAssignsOf(userId); if(as.length) return as.some(x=>x.kind==='zone')?'general_areas':'units'; const p=presenceOf(userId); return (p&&p.scope)||'general_areas'; }
+function supScopeOf(userId){ const as=supAssignsOf(userId); if(as.length) return as.some(x=>x.kind==='units')?'units':'general_areas'; const p=presenceOf(userId); return (p&&p.scope)||'general_areas'; }
 function runAllowedFor(userId, l){ const run=taskRunOf(l.id); return !(run && run.assigned_to && run.assigned_to!==userId); }
 // أي قائمة السنيور أسندها له صراحةً لازم تظهر عنده، حتى لو القائمة تابعة لزون تاني
 function explicitTasksFor(userId){
@@ -1659,7 +1659,7 @@ function tasksForSupervisor(userId, shift){
 function tasksForSupervisorBase(userId, shift){
   const sh=shift||myShiftOf(userId); const base=tasksForShift(sh);
   // المسائية: من غير زونات — كل مهام المسائي لكل الحاضرين (ما عدا مشرف الوحدات)
-  if(sh==='evening') return supScopeOf(userId)==='units' ? [] : base.filter(l=>runAllowedFor(userId,l));
+  if(sh==='evening') return (supScopeOf(userId)==='units' && !supAssignsOf(userId,shift).some(x=>x.kind==='zone')) ? [] : base.filter(l=>runAllowedFor(userId,l));
   const as=supAssignsOf(userId, shift); const zas=as.filter(x=>x.kind==='zone');
   if(as.length && !zas.length) return [];   // مشرف وحدات بس
   if(zas.length){ const ids=zas.flatMap(x=>zoneListIds(x.zone_id)); return base.filter(l=>ids.includes(l.id) && runAllowedFor(userId,l)); }
@@ -4910,8 +4910,8 @@ function renderFacade(){
   return svcRepBtn('facade') + renderSvcSection('facade') + (role==='facade_sv' ? renderFacadeOrdersForSV() : '<div class="section-title"><h2>أعمال نظافة الواجهات</h2></div>' + renderFacadeOld());
 }
 function bindFacade(){ bindSvcRepBtn('facade'); bindSvc('facade'); if(S.profile.role!=='facade_sv') bindFacadeOld(); }
-function renderPest(){ if(SITE==='zec') return svcRepBtn('pest') + renderPestSched() + renderSvcSection('pest'); return svcRepBtn('pest') + renderPestSched() + renderSvcSection('pest') + '<div class="section-title"><h2>طلبات مكافحة الحشرات</h2></div>' + renderPestOld(); }
-function bindPest(){ bindSvcRepBtn('pest'); bindPestSched(); bindSvc('pest'); if(SITE!=='zec') bindPestOld(); }
+function renderPest(){ if(SITE==='zec') return svcRepBtn('pest') + renderPestSched() + renderPestExtra() + renderSvcSection('pest'); return svcRepBtn('pest') + renderPestSched() + renderPestExtra() + renderSvcSection('pest') + '<div class="section-title"><h2>طلبات مكافحة الحشرات</h2></div>' + renderPestOld(); }
+function bindPest(){ bindSvcRepBtn('pest'); bindPestSched(); bindPestExtra(); bindSvc('pest'); if(SITE!=='zec') bindPestOld(); }
 // مشرف OPM: بيأكّد رفع المخلفات من أيقونة البند — في يوم الرفع فقط (السيرفر بيمنع أي تعديل على يوم تاني)
 function renderWasteOpmSv(){
   return `<div class="card" style="margin-bottom:14px;"><p style="font-size:12.5px;color:var(--text-dim);line-height:1.8;margin:0;">دوس على أيقونة البند لتأكيد إن المخلفات اترفعت. التأكيد بيتسجّل باسمك وتاريخ النهارده، ومينفعش تعدّل رفع من يوم قبل كده.</p></div>`+renderSvcSection('waste');
@@ -5928,8 +5928,7 @@ function bindDistributionExtra(){
     let err=null;
     if(!on){ ({error:err}= val==='units' ? await base().eq('kind','units') : await base().eq('zone_id',val)); }
     else {
-      // وحدات وزونات مش بيجتمعوا: اختيار واحد منهم بيشيل التاني
-      ({error:err}= val==='units' ? await base().eq('kind','zone') : await base().eq('kind','units'));
+      // مشرف الوحدات يقدر ياخد زون (أو أكتر) معاه
       if(!err){ const ok=await dbInsert(T,[{ id:uid('hsa'), date:S.today, shift:sh, supervisor_id:userId, kind:(val==='units'?'units':'zone'), zone_id:(val==='units'?null:val), assigned_by:S.session.user.id }]); if(!ok){ await loadZoneData(); render(); return; } }
     }
     if(err){ toast('حصل خطأ: '+err.message,false); await loadZoneData(); render(); return; }
@@ -6936,6 +6935,33 @@ async function loadPestSched(){
   ]);
   if(r.error){ console.warn('pest_schedule_rows',r.error.message); if(!psWarned){ psWarned=true; toast('جداول جدول الآفات ناقصة — شغّل update_v18.sql',false); } S.pestSched=[]; S.pestSchedDone=[]; S.pestSchedLoaded=true; return; }
   S.pestSched=r.data||[]; S.pestSchedDone=d.data||[]; S.pestSchedLoaded=true;
+  try{ const x=await sb.from('pest_extra_work').select('*').gte('date',addDaysStr(S.today,-45)).order('date',{ascending:false}).order('created_at',{ascending:false}); S.pestExtra = x.error? [] : (x.data||[]); }catch(e){ S.pestExtra=[]; }
+}
+// أعمال مكافحة إضافية خارج الجدول (أي يوم) — مشرف المكافحة بيسجّلها
+function renderPestExtra(){
+  const role=S.profile.role; if(!['admin','opm','opm_sv','pest_sv'].includes(role)) return '';
+  const canAdd=['admin','opm','pest_sv'].includes(role) && !isViewer();
+  const list=(S.pestExtra||[]);
+  const me=S.session.user.id;
+  return `<div class="section-title"><h2>أعمال إضافية خارج الجدول</h2></div>
+  <div class="card" style="margin-bottom:16px;">
+    ${canAdd?`<div class="toolbar" style="align-items:flex-end;flex-wrap:wrap;gap:10px;">
+      <div class="fgroup"><label>اليوم</label><input type="date" id="pex-date" value="${S.today}" max="${S.today}"></div>
+      <div class="fgroup" style="flex:1;min-width:220px;"><label>العمل اللي تم</label><textarea id="pex-note" rows="2" placeholder="اكتب أي أعمال مكافحة اتعملت زيادة عن الجدول..."></textarea></div>
+      <button class="primary-btn" id="pex-add">${ICON.plus()} إضافة</button>
+    </div>`:''}
+    ${list.length? `<div class="tbl-wrap" style="margin-top:10px;"><table><thead><tr><th>اليوم</th><th>العمل</th><th>سجّله</th><th></th></tr></thead><tbody>${list.map(x=>`<tr><td style="white-space:nowrap;">${esc(x.date)}</td><td style="white-space:pre-wrap;">${esc(x.note||'')}</td><td>${esc(x.created_by_name||'')}</td><td>${(canAdd&&(x.created_by===me||role==='admin'||role==='opm'))?`<button class="ghost-btn" data-pex-del="${x.id}" style="color:var(--coral);">حذف</button>`:''}</td></tr>`).join('')}</tbody></table></div>` : `<p style="color:var(--text-dim);font-size:13px;margin:8px 0 0;">مفيش أعمال إضافية مسجّلة في آخر 45 يوم.</p>`}
+  </div>`;
+}
+function bindPestExtra(){
+  const add=document.getElementById('pex-add');
+  if(add) add.onclick=async()=>{
+    const date=document.getElementById('pex-date').value; const note=(document.getElementById('pex-note').value||'').trim();
+    if(!date||!note){ toast('اختار اليوم واكتب العمل',false); return; }
+    add.disabled=true;
+    if(await dbInsert('pest_extra_work',[{ id:uid('pex'), date, note, created_by:S.session.user.id, created_by_name:S.profile.full_name||'' }])){ await loadPestSched(); render(); toast('تم تسجيل العمل',true); } else add.disabled=false;
+  };
+  document.querySelectorAll('[data-pex-del]').forEach(b=>b.onclick=async()=>{ if(!confirm('تمسح العمل ده؟')) return; if(await dbDelete('pest_extra_work', b.dataset.pexDel)){ await loadPestSched(); render(); } });
 }
 function psRowsFor(phase,wd,shift){
   return (S.pestSched||[]).filter(r=>r.phase===phase && r.weekday===wd && r.shift===shift)
@@ -7814,6 +7840,11 @@ function renderSupervisorTodayBase(){
         <option value="cancelled" ${o.status==='cancelled'?'selected':''}>تم الإلغاء</option>
       </select>${o.status==='cancelled'&&o.cancel_reason?`<div style="font-size:11px;color:var(--coral);margin-top:4px;">سبب الإلغاء: ${esc(o.cancel_reason)}</div>`:''}
     </div>`).join('') : `<p style="color:var(--text-dim);font-size:13px;">لا توجد أوردرات النهاردة ولا في اليومين الجايين</p>`}`;
+    // لو معاه زون (أو أكتر) زيادة: مهمات الزون بتظهر تحت الوحدات
+    if(supAssignsOf(uidMe).some(x=>x.kind==='zone')){
+      const zn=supAssignsOf(uidMe).filter(x=>x.kind==='zone').map(x=>{ const z=zoneById(x.zone_id); return z?z.name:''; }).filter(Boolean).join(' + ');
+      html += `<div class="section-title"><h2>المهمات المجدولة${zn?' — '+esc(zn):''}</h2></div>` + renderSupTaskLists(myShift);
+    }
     return html;
   }
 

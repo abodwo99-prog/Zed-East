@@ -2190,11 +2190,21 @@ function fvOpenScanner(opt){
     if(opt.zoneCheck){
       const z=$('#fv-zone');
       if(!navigator.geolocation){ z.textContent='الجهاز مش بيدعم تحديد الموقع'; zoneOk=false; }
-      else watchId=navigator.geolocation.watchPosition(p=>{ pos=p; const st=fvZoneState(p); zoneOk=st.ok;
-        z.textContent=st.unknown? 'لم يتم تحديد حدود المشروع بعد' : (st.ok? `✅ داخل حدود المشروع (${Math.round(st.d)} م من المركز)` : `⛔ خارج حدود المشروع (${Math.round(st.d)} م) — لازم تكون جوا الزون`);
-        z.style.background=st.ok?'#0f5132':'#842029'; refresh(); },
-        ()=>{ zoneOk=false; z.textContent='تعذّر تحديد موقعك — فعّل الـ GPS وصرّح للموقع'; z.style.background='#842029'; refresh(); },
-        { enableHighAccuracy:true, maximumAge:3000, timeout:20000 });
+      else {
+        const zset=(t,bg)=>{ z.textContent=t; z.style.background=bg; };
+        const onPos=p=>{ pos=p; const st=fvZoneState(p); zoneOk=st.ok;
+          zset(st.unknown? 'لم يتم تحديد حدود المشروع بعد' : (st.ok? `✅ داخل حدود المشروع (${Math.round(st.d)} م من المركز)` : `⛔ خارج حدود المشروع (${Math.round(st.d)} م) — لازم تكون جوا الزون`), st.ok?'#0f5132':'#842029'); refresh(); };
+        const startWatch=high=>{
+          if(watchId!=null){ try{ navigator.geolocation.clearWatch(watchId); }catch(e){} watchId=null; }
+          watchId=navigator.geolocation.watchPosition(onPos, err=>{
+            if(!alive) return;
+            if(err && err.code===1){ zoneOk=false; zset('⛔ الموقع مرفوض للموقع ده — دوس على 🔒 جنب الرابط ← الأذونات ← الموقع ← سماح، وبعدين افتح الشاشة تاني','#842029'); refresh(); return; }
+            if(high){ zset('جاري تحديد موقعك…','#6c4a00'); startWatch(false); }   // GPS الدقيق اتأخر: نجرّب شبكة/واي فاي
+            else { zoneOk=false; zset('تعذّر تحديد موقعك — اخرج لمكان مفتوح وتأكد إن الـ GPS شغّال','#842029'); refresh(); }
+          }, high ? { enableHighAccuracy:true, maximumAge:3000, timeout:12000 } : { enableHighAccuracy:false, maximumAge:60000, timeout:30000 });
+        };
+        zset('جاري تحديد موقعك…','#6c4a00'); startWatch(true);
+      }
     }
     (async()=>{
       try{ stream=await navigator.mediaDevices.getUserMedia({ video:{ facingMode:opt.selfie?'user':'environment', width:{ideal:800}, height:{ideal:600}, frameRate:{ideal:24, max:30} }, audio:false }); video.srcObject=stream; await video.play(); }

@@ -1853,7 +1853,7 @@ function tabsForRoleBase(role){
   if(role==='supervisor') return [['today','قائمة اليوم'],['verify','التحقق من الهوية'],['violations','مخالفات العملاء']];
   if(role==='hk_manager') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['distribution','التوزيع اليومي'],['violations','مخالفات العملاء'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة'],['tasks','المهمات المجدولة']];
   if(role==='opm_sv') return [['home','الرئيسية'],['verify','التحقق من الهوية'],['orders','الخدمة المدفوعة'],['deliveries','وحدات التسليمات'],['pest','مكافحة الحشرات'],['attendance','الحضور'],['tasks','المهمات المجدولة'],['complaints','الشكاوى'],['waste','رفع المخلفات'],['violations','مخالفات العملاء']];
-  if(role==='hk_admin') return [['distribution','توزيع المسئولين'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
+  if(role==='hk_admin') return [['distribution',SITE==='zec'?'التوزيع واعتماد المهمات':'توزيع المسئولين'],['attendance','الحضور'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   if(role==='hk_senior_supervisor') return [['distribution','التوزيع واعتماد المهمات'],['violations','مخالفات العملاء'],['deliveries','وحدات التسليمات'],['orders','الخدمة المدفوعة']];
   return [];
 }
@@ -5807,6 +5807,7 @@ function bindTaskReviewControls(){
 }
 function renderSeniorSection(){
   const role=S.profile.role; const me=S.session.user.id;
+  if(SITE==='zec' && role==='hk_senior_supervisor') return '';   // النادي: الاعتماد عند إداري HK مش المشرف الأول
   let lists, note='', sh=null;
   if(role==='hk_senior_supervisor'){
     sh=myShiftOf(me);
@@ -7994,12 +7995,10 @@ function bindSupervisorToday(){
     const nowMarked=b.dataset.marked==='1'; b.disabled=true;
     const patch={ supervisor_marked_done: !nowMarked, supervisor_marked_done_at: !nowMarked? new Date().toISOString() : null, marked_by: !nowMarked? S.session.user.id : null };
     if(!nowMarked) patch.review_status=null;
-    // النادي: من غير اعتماد مشرف أول ولا QR — أول ما المشرف يخلّص البنود القائمة تروح لمشرف OPM للمطابقة
-    if(SITE==='zec' && !nowMarked){ Object.assign(patch,{ status:'completed', verified_by:S.session.user.id, completed_at:new Date().toISOString(), review_status:'approved', reviewed_by:S.session.user.id }); }
     if(await dbUpdate('task_runs', b.dataset.tlMark, patch)){
       const r=S.taskRuns.find(x=>x.id===b.dataset.tlMark); if(r) Object.assign(r,patch);
       const y=window.scrollY; render(); window.scrollTo(0,y);
-      toast(nowMarked? 'تم الإلغاء' : SITE==='zec' ? 'تمام — القائمة راحت لمشرف OPM للمطابقة' : (S.profile.role==='hk_senior_supervisor'? 'تمام — دوس "اعتماد القائمة" وامسح كودها' : 'تمام، هتظهر للمشرف الأول عشان يعتمدها'), true);
+      toast(nowMarked? 'تم الإلغاء' : SITE==='zec' ? 'تمام — هتظهر لإداري HK عشان يعتمدها' : (S.profile.role==='hk_senior_supervisor'? 'تمام — دوس "اعتماد القائمة" وامسح كودها' : 'تمام، هتظهر للمشرف الأول عشان يعتمدها'), true);
     } else { b.disabled=false; }
   });
 }

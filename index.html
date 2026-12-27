@@ -2047,7 +2047,7 @@ function fvRepCardHtml(){
       <button class="primary-btn" id="fv-rep-go">عرض التقرير</button>
     </div>${body}${det}</div>`;
 }
-function fvAdm(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'; }
+function fvAdm(){ const r=S.profile&&S.profile.role; return r==='admin'||r==='opm'||r==='hk_manager'; }
 function fvCairoMin(){ const p=new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date()); const g=k=>+(p.find(x=>x.type===k)||{}).value||0; return (g('hour')%24)*60+g('minute'); }
 const FV_ENROL_CUTOFF_MIN=10*60; // تسجيل الوجوه الصباحي بيقفل 10:00 ص بتوقيت القاهرة (الأدمن وOPM مستثنيين)
 // النادي فقط: تحقق الهوية له وردية مسائية (جلسة مستقلة id = التاريخ-e) والمشرف الأول هو اللي بيصوّر
@@ -2376,7 +2376,7 @@ async function fvEnrolScan(kind,append){
 async function fvStartCall(){
   const v=S.verify, ses=v.session;
   if(!v.zone){ toast('حدّد الزون من الخريطة الأول',false); return; }
-  if(!fvAdm()){ toast('البدء للأدمن وOPM بس',false); return; }
+  if(!fvAdm()){ toast('البدء للأدمن وOPM ومدير HK بس',false); return; }
   const hasBoth=(v.faces||[]).some(f=>f.kind==='worker') && (v.faces||[]).some(f=>f.kind==='supervisor');
   if(!ses||!(['enrolled','closed'].includes(ses.status)||(ses.status==='enrolling'&&hasBoth))){ toast('لازم يخلّص رفع وجوه العمالة والمشرفين الأول',false); return; }
   const wasClosed=ses.status==='closed';

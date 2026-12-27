@@ -2957,7 +2957,6 @@ function render(){
   bindMobileNav();
   bindNotifGate();
   enhanceTables();
-  enhanceWideLists();
   document.body.style.overflow = notifGateNeeded() ? 'hidden' : '';
   if(S.tab==='home') drawHomeCharts();
   glassFx(tabChanged);
@@ -3185,7 +3184,7 @@ function bindGlobalEvents(){
 }
 
 /* ============================= TAB DISPATCH ============================= */
-const COLS_TABS=new Set(['verify','zones','pest','facade','waste','violations']);
+const COLS_TABS=new Set(['zones']);
 function renderTabBody(){ const inner=renderTabBodyInner(); return fmUnitBar()+apSubnav()+(COLS_TABS.has(S.tab)?'<div class="cols">'+inner+'</div>':inner); }
 function renderTabBodyInner(){
   switch(S.tab){

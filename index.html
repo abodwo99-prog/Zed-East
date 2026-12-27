@@ -9394,6 +9394,7 @@ function notifSupported(){ return typeof Notification!=='undefined'; }
 function notifGateNeeded(){
   if(!S.session || !S.profile) return false;
   if(!notifSupported()) return !S.notifSkipUnsupported;
+  if(S.notifSkipAny || (()=>{ try{ return sessionStorage.getItem('ze_notif_skip')==='1'; }catch(e){ return false; } })()) return false;
   return Notification.permission!=='granted';
 }
 function renderNotifGate(){
@@ -9407,13 +9408,17 @@ function renderNotifGate(){
     <h2>فعّل الإشعارات عشان تكمل</h2>
     <p>هتوصلك تنبيهات فورية بأي حاجة تخصك: <b>التاسكات المستعجلة</b>، <b>الطوارئ</b>، الأوردرات، المهمات، وطلبات الحضور. الإشعار بيوصل <b>للشخص المعني بس</b>.</p>
     ${denied ? `<div class="gate-warn">الإشعارات متقفلة على المتصفح. افتح إعدادات الموقع (🔒 جنب العنوان ← الإشعارات ← سماح)، وبعدها دوس تحقق تاني.</div>
-      <button class="primary-btn" id="gate-retry" style="width:100%;justify-content:center;">تحقق تاني</button>`
-    : `<button class="primary-btn" id="gate-allow" style="width:100%;justify-content:center;">تفعيل الإشعارات — دوس Allow</button>`}
+      <button class="primary-btn" id="gate-retry" style="width:100%;justify-content:center;">تحقق تاني</button>
+      <div style="font-size:12px;color:var(--text-dim);line-height:1.8;margin:10px 0;">لو لسه مش راضي: إعدادات الموبايل ← التطبيقات ← Chrome ← الإشعارات ← سماح. ولو بتفتح من واتساب أو متصفح داخلي، افتح الرابط من Chrome.</div>
+      <button class="ghost-btn" id="gate-skip-any" style="width:100%;justify-content:center;">متابعة بدون إشعارات (مؤقتًا)</button>`
+    : `<button class="primary-btn" id="gate-allow" style="width:100%;justify-content:center;">تفعيل الإشعارات — دوس Allow</button>
+      ${S.notifTried?`<div style="font-size:12px;color:var(--text-dim);line-height:1.8;margin:10px 0;">الإشعارات لسه مش متفعّلة — ممكن المتصفح مش بيعرض طلب الإذن. افتح الرابط من Chrome مباشرة، أو فعّلها من 🔒 جنب العنوان.</div><button class="ghost-btn" id="gate-skip-any" style="width:100%;justify-content:center;">متابعة بدون إشعارات (مؤقتًا)</button>`:''}`}
   </div></div>`;
 }
 function bindNotifGate(){
   const al=document.getElementById('gate-allow');
-  if(al) al.onclick=async ()=>{ al.disabled=true; try{ await Notification.requestPermission(); }catch(e){} if(Notification.permission==='granted'){ await ensurePushSubscription(); toast('تم تفعيل الإشعارات',true); } render(); };
+  if(al) al.onclick=async ()=>{ al.disabled=true; try{ await Notification.requestPermission(); }catch(e){} S.notifTried=true; if(Notification.permission==='granted'){ await ensurePushSubscription(); toast('تم تفعيل الإشعارات',true); } render(); };
+  const ska=document.getElementById('gate-skip-any'); if(ska) ska.onclick=()=>{ S.notifSkipAny=true; try{ sessionStorage.setItem('ze_notif_skip','1'); }catch(e){} render(); };
   const rt=document.getElementById('gate-retry'); if(rt) rt.onclick=async ()=>{ if(Notification.permission==='granted') await ensurePushSubscription(); render(); };
   const sk=document.getElementById('gate-skip'); if(sk) sk.onclick=()=>{ S.notifSkipUnsupported=true; render(); };
 }

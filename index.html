@@ -737,6 +737,17 @@ html[dir="ltr"] body{font-family:'Montserrat','IBM Plex Sans Arabic','Tajawal',s
 .sec-sheet button{display:flex;align-items:center;gap:12px;padding:13px 14px;border:none;background:none;border-radius:13px;font-weight:800;font-size:14px;color:var(--text);text-align:right;}
 .sec-sheet button.active{background:var(--mint-light);color:var(--mint);}
 .bottom-nav button{min-width:0;}
+/* شاشات الكمبيوتر: القوايم الطويلة من الكروت بتتوزع على أعمدة جنب بعض (ترتيب البنود زي ما هو) */
+@media screen and (min-width:1000px){
+  .wide-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:12px;align-items:start;margin-bottom:10px;}
+  .wide-grid>.card{margin:0 !important;min-width:0;overflow-wrap:anywhere;}
+  /* شاشات الكروت المتعددة: الكروت جنب بعض، وأي حاجة تانية (أزرار/فلاتر/جداول) بعرض الصف كله */
+  .cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start;}
+  .cols>*{min-width:0;}
+  .cols>*:not(.card){grid-column:1/-1;}
+  .cols>.card{margin:0 !important;overflow-wrap:anywhere;}
+  .cols>.card:has(.tbl-wrap),.cols>.card:has(table){grid-column:1/-1;}
+}
 </style>
 </head>
 <body>
@@ -2946,6 +2957,7 @@ function render(){
   bindMobileNav();
   bindNotifGate();
   enhanceTables();
+  enhanceWideLists();
   document.body.style.overflow = notifGateNeeded() ? 'hidden' : '';
   if(S.tab==='home') drawHomeCharts();
   glassFx(tabChanged);
@@ -3173,7 +3185,8 @@ function bindGlobalEvents(){
 }
 
 /* ============================= TAB DISPATCH ============================= */
-function renderTabBody(){ return fmUnitBar()+apSubnav()+renderTabBodyInner(); }
+const COLS_TABS=new Set(['verify','zones','pest','facade','waste','violations']);
+function renderTabBody(){ const inner=renderTabBodyInner(); return fmUnitBar()+apSubnav()+(COLS_TABS.has(S.tab)?'<div class="cols">'+inner+'</div>':inner); }
 function renderTabBodyInner(){
   switch(S.tab){
     case 'home': return renderHome();
@@ -9586,6 +9599,7 @@ function bindMobileNav(){
   const dl=document.getElementById('drawer-logout'); if(dl) dl.onclick=doSignOut;
 }
 // الجداول على الموبايل بتتحول لكروت: كل خلية ليها عنوانها
+
 function enhanceTables(){
   document.querySelectorAll('.tbl-wrap table').forEach(t=>{
     const heads=Array.from(t.querySelectorAll('thead th')).map(th=>th.textContent.trim());

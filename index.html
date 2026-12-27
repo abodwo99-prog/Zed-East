@@ -2209,12 +2209,15 @@ function fvOpenScanner(opt){
           if(watchId!=null){ try{ navigator.geolocation.clearWatch(watchId); }catch(e){} watchId=null; }
           watchId=navigator.geolocation.watchPosition(onPos, err=>{
             if(!alive) return;
-            if(err && err.code===1){ zoneOk=false; zset('⛔ الموقع مرفوض للموقع ده — دوس على 🔒 جنب الرابط ← الأذونات ← الموقع ← سماح، وبعدين افتح الشاشة تاني','#842029'); refresh(); return; }
+            const code=err&&err.code;
+            if(code===1){ zoneOk=false; zset('⛔ الموقع مرفوض (كود 1) — 1) من Chrome: 🔒 جنب الرابط ← الأذونات ← الموقع ← سماح · 2) من إعدادات الموبايل: التطبيقات ← Chrome ← الأذونات ← الموقع ← سماح. وبعدها دوس هنا للمحاولة تاني','#842029'); refresh(); return; }
             if(high){ zset('جاري تحديد موقعك…','#6c4a00'); startWatch(false); }   // GPS الدقيق اتأخر: نجرّب شبكة/واي فاي
-            else { zoneOk=false; zset('تعذّر تحديد موقعك — اخرج لمكان مفتوح وتأكد إن الـ GPS شغّال','#842029'); refresh(); }
+            else { zoneOk=false; zset(code===2?'⛔ الجهاز مش قادر يحدد موقعك (كود 2) — فعّل "دقة الموقع" / الموقع عالي الدقة من إعدادات الموبايل، ودوس هنا للمحاولة تاني':'⛔ تحديد الموقع اتأخر (كود 3) — اخرج لمكان مفتوح ودوس هنا للمحاولة تاني','#842029'); refresh(); }
           }, high ? { enableHighAccuracy:true, maximumAge:3000, timeout:12000 } : { enableHighAccuracy:false, maximumAge:60000, timeout:30000 });
         };
+        z.style.cursor='pointer'; z.onclick=()=>{ if(!zoneOk){ zset('جاري تحديد موقعك…','#6c4a00'); startWatch(true); } };
         zset('جاري تحديد موقعك…','#6c4a00'); startWatch(true);
+        try{ navigator.permissions&&navigator.permissions.query({name:'geolocation'}).then(r=>{ if(r.state==='denied'&&alive&&!pos){ zoneOk=false; zset('⛔ الموقع ممنوع للموقع ده (Chrome) — 🔒 جنب الرابط ← الأذونات ← الموقع ← سماح. ولو لسه: إعدادات الموبايل ← التطبيقات ← Chrome ← الأذونات ← الموقع ← سماح. وبعدها دوس هنا','#842029'); refresh(); } }).catch(()=>{}); }catch(e){}
       }
     }
     (async()=>{

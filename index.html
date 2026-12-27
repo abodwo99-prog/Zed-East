@@ -5866,7 +5866,7 @@ function bindTasksManager(){ bindTaskReviewControls(); }
 // مفيش مشرفين أوائل في السكني دلوقتي: مدير الموقع بيوزّع المشرفين والمهمات على طول — الواجهة بتتكيّف لوحدها لو فيه مشرف أول فعّال
 function hasSeniors(){ return SITE==='zec'; }   // دور المشرف الأول ملغي من عرض التوزيع في السكني فقط؛ النادي (ZEC) فيه مشرفين أوائل
 // النادي: إداري HK بيعمل كل شغل التوزيع (بدء التوزيع، حضور وتوزيع المشرفين، الاعتماد، الحضور اليومي)
-function isZecAdm(){ return SITE==='zec' && !!S.profile && S.profile.role==='hk_admin'; }
+function isZecAdm(){ return !!S.profile && S.profile.role==='hk_admin'; } // إداري HK: توزيع + حضور في السكني والنادي
 // أسماء المراحل في السكني: الأولى = C3 والثانية = C1 (القيم المخزّنة في الداتا زي ما هي — بنغيّر العرض بس)
 function phName(v){
   const t=String(v==null?'':v).trim();

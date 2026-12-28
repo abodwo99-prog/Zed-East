@@ -1839,7 +1839,7 @@ function navDrawerHtml(tabs){
 }
 function tabsForRole(role){
   let all=tabsForRoleBase(role);
-  if(SITE==='zec'){ if(role==='hk_senior_supervisor') all=[['today','قائمة اليوم'],['verify','التحقق من الهوية']].concat(all); return all.filter(t=>SITE_TABS.zec.includes(t[0])); }
+  if(SITE==='zec'){ if(role==='hk_senior_supervisor') all=[['today','قائمة اليوم'],['verify','التحقق من الهوية']].concat(all); if(role==='hk_admin' && hkSubActive()) all=[['today','مهام المشرف (بديل)']].concat(all); return all.filter(t=>SITE_TABS.zec.includes(t[0])); }
   return all.filter(t=>!['facade','fscaff','fverify'].includes(t[0]));   // Residential: من غير نظافة الواجهات
 }
 function tabsForRoleBase(role){
@@ -3217,7 +3217,7 @@ function renderTabBodyInner(){
     case 'users': return renderUsers();
     case 'rfp': return renderRfp();
     case 'reports': return renderReports();
-    case 'today': return renderSupervisorToday();
+    case 'today': return S.profile.role==='hk_admin' ? renderHkSubToday() : renderSupervisorToday();
     case 'myname': return renderMyName();
       default: return '';
   }
@@ -3248,7 +3248,7 @@ function bindTabEvents(){
     case 'suppliers': bindSuppliers(); break;
     case 'users': bindUsers(); break;
     case 'reports': bindReports(); break;
-    case 'today': bindSupervisorToday(); break;
+    case 'today': if(S.profile.role==='hk_admin'){ bindTaskReviewControls(); bindTaskPhotos(); } else bindSupervisorToday(); break;
     case 'myname': bindMyName(); break;
     }
   bindFmUnitBar();
@@ -3391,6 +3391,38 @@ async function loadOpmDue(){
   try{ await loadOpmLeave(); }catch(e){}
 }
 // ===== إجازة مشرف OPM: لما كل مشرفي OPM يبقوا في إجازة، اعتمادات الفترة دي بتقف ومبتطلعش لحد =====
+/* النادي: فترات بيكون فيها إداري HK بديل للمشرف الصباحي (الأدمن بس هو اللي بيحددها) */
+async function loadHkSub(){ if(SITE!=='zec') return; const r=await sb.from('hk_admin_sub').select('id,from_date,to_date,note').order('from_date',{ascending:false}); if(!r.error) S.hkSub=r.data||[]; else if(!S.hkSub) S.hkSub=[]; }
+function hkSubActive(){ return SITE==='zec' && !!S.profile && S.profile.role==='hk_admin' && (S.hkSub||[]).some(x=>x.from_date<=S.today && (!x.to_date || x.to_date>=S.today)); }
+function hkSubLists(){ return sortedTaskLists().filter(l=>{ if(l.active===false || !taskDueToday(l)) return false; const sh=l.shift||'both'; return (sh==='morning'||sh==='both') && !!taskRunOf(l.id); }); }
+function hkSubBanner(){ return hkSubActive()? `<div class="card" style="margin-bottom:14px;border-color:var(--amber);background:var(--amber-light);color:var(--amber);font-size:13.5px;font-weight:800;line-height:1.8;">⚠️ انت النهاردة بديل المشرف الصباحي — نفّذ مهام المشرف بند بند من تاب "مهام المشرف (بديل)"، وبعد ما تخلّص اعتمدها من "التوزيع واعتماد المهمات" بمسح كود القائمة.</div>`:''; }
+function renderHkSubToday(){
+  const cards=renderSupTaskLists('morning', hkSubLists());
+  return hkSubBanner()+`<div class="card" style="margin-bottom:14px;"><h3 style="margin:0 0 4px;font-size:15px;">مهام المشرف الصباحي (بديل)</h3><div style="font-size:12px;color:var(--text-dim);line-height:1.8;">علّم البنود واحد واحد، وبعدين دوس "تم الانتهاء من القائمة" على كل قائمة — وبعدها تظهر في "التوزيع واعتماد المهمات" عشان تعتمدها.</div></div>`+cards;
+}
+function renderHkSubAdmin(){
+  if(!(SITE==='zec' && S.profile.role==='admin')) return '';
+  const rows=(S.hkSub||[]);
+  return `<div class="card" style="margin-bottom:16px;"><h3 style="margin-top:0;">إداري HK بديل للمشرف الصباحي</h3>
+    <p style="font-size:11.5px;color:var(--text-dim);margin-top:-6px;line-height:1.8;">في الفترة اللي تحددها: إداري HK بيشوف تنبيه إنه بديل، وبينفّذ مهام المشرف الصباحي بند بند، وبعدها يعتمدها هو.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+      <div class="form-row" style="margin:0;"><label>من</label><input type="date" id="hks-from" value="${S.today}"></div>
+      <div class="form-row" style="margin:0;"><label>إلى</label><input type="date" id="hks-to" value="${S.today}"></div>
+      <button class="primary-btn" id="hks-add">تفعيل</button>
+    </div>
+    ${rows.length? rows.map(x=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:13px;"><span>من <b>${esc(x.from_date)}</b> إلى <b>${esc(x.to_date||'مفتوح')}</b>${(x.from_date<=S.today&&(!x.to_date||x.to_date>=S.today))?' <span class="badge done"><span class="dot"></span>شغّال النهاردة</span>':''}</span><button class="ghost-btn danger" data-hks-del="${x.id}">حذف</button></div>`).join('') : '<p style="color:var(--text-dim);font-size:13px;margin:10px 0 0;">مفيش فترات متحددة.</p>'}
+  </div>`;
+}
+function bindHkSubAdmin(){
+  const a=document.getElementById('hks-add'); if(a) a.onclick=async ()=>{
+    const f=document.getElementById('hks-from').value, to=document.getElementById('hks-to').value;
+    if(!f){ toast('اختار تاريخ البداية',false); return; } if(to && to<f){ toast('تاريخ النهاية قبل البداية',false); return; }
+    a.disabled=true; const {error}=await sb.from('hk_admin_sub').insert({ id:uid('hks'), from_date:f, to_date:to||null, created_by:S.session.user.id });
+    if(error){ toast('حصل خطأ: '+error.message,false); a.disabled=false; return; }
+    await loadHkSub(); render(); toast('تم تفعيل البديل للفترة دي',true);
+  };
+  document.querySelectorAll('[data-hks-del]').forEach(b=>b.onclick=async ()=>{ if(!confirm('حذف الفترة دي؟')) return; const {error}=await sb.from('hk_admin_sub').delete().eq('id',b.dataset.hksDel); if(error){ toast('حصل خطأ: '+error.message,false); return; } await loadHkSub(); render(); toast('تم الحذف',true); });
+}
 async function loadOpmLeave(){ const r=await sb.from('opm_sv_leave').select('id,user_id,from_date,to_date,note'); if(!r.error) S.opmLeave=r.data||[]; else if(!S.opmLeave) S.opmLeave=[]; }
 function opmSvOnLeave(uid,date){ const d=date||S.today; return (S.opmLeave||[]).some(l=>l.user_id===uid && l.from_date<=d && (!l.to_date || l.to_date>=d)); }
 function opmLeaveCovers(date){   // true لو كل مشرفي OPM المفعّلين في إجازة في التاريخ ده
@@ -5098,7 +5130,7 @@ const MISSED_BADGE='<span class="badge postponed"><span class="dot"></span>⛔ �
 function taskRunBadge(run){
   if(!run) return '<span class="badge pending"><span class="dot"></span>قيد التجهيز</span>';
   if(run.status==='completed') return '<span class="badge done"><span class="dot"></span>'+(SITE==='zec'?'تم التنفيذ':'تم اعتمادها')+'</span>';
-  if(run.supervisor_marked_done) return '<span class="badge progress"><span class="dot"></span>بانتظار اعتماد المشرف الأول</span>';
+  if(run.supervisor_marked_done) return '<span class="badge progress"><span class="dot"></span>'+(SITE==='zec'?'بانتظار اعتماد إداري HK':'بانتظار اعتماد المشرف الأول')+'</span>';
   return '<span class="badge pending"><span class="dot"></span>قيد التنفيذ</span>';
 }
 const TASK_RUN_COLS='id,date,list_id,status,supervisor_marked_done,supervisor_marked_done_at,verified_by,completed_at,notes,assigned_to,marked_by,review_status,review_note,reviewed_by,rework_count';
@@ -5265,9 +5297,9 @@ function bindTasksAdmin(){
   document.querySelectorAll('[data-ti-up]').forEach(b=>b.onclick=()=>moveTaskItem(b.dataset.tiUp,-1));
   document.querySelectorAll('[data-ti-down]').forEach(b=>b.onclick=()=>moveTaskItem(b.dataset.tiDown,1));
 }
-function renderSupTaskLists(shift){
+function renderSupTaskLists(shift, over){
   const me=S.session.user.id;
-  const lists=tasksForSupervisor(me, shift);
+  const lists=over || tasksForSupervisor(me, shift);
   const cards=lists.map(l=>{
     const run=taskRunOf(l.id); if(!run) return '';
     const items=taskItemsOf(l.id); const {done,total}=taskProgress(l);
@@ -5620,8 +5652,9 @@ function isPresent(userId){ const p=presenceOf(userId); return p? p.present : nu
 
 function renderDistribution(){
   const role=S.profile.role;
-  let html='';
+  let html=hkSubBanner();
   const isTop = role==='admin'||role==='opm';
+  html += renderHkSubAdmin();
   if(isTop||role==='hk_manager'||isZecAdm()) html += renderManagerSection() + renderAssignmentSection() + (hasSeniors()?'':renderManagerTaskAssign());
   if(isTop||role==='hk_admin'||role==='hk_manager'||isViewer()) html += renderPresenceSection();
   if(role==='hk_senior_supervisor') html += renderSeniorZoneSection();
@@ -5631,7 +5664,7 @@ function renderDistribution(){
   return html || `<p style="color:var(--text-dim);">لا توجد شاشة توزيع متاحة لدورك.</p>`;
 }
 function bindDistribution(){
-  bindDistributionExtra();
+  bindDistributionExtra(); bindHkSubAdmin();
   const startBtn=document.getElementById('start-dist-btn');
   if(startBtn) startBtn.onclick=async ()=>{
     const row={ id:uid('sess'), date:S.today, status:'presence', started_by:S.session.user.id };
@@ -9227,6 +9260,7 @@ async function loadRoleData(){
   if(wantsTasks){ await loadTaskData(); if(!isOpmSvR) await ensureTodayTaskRuns(); }
   if(['admin','opm','hk_manager','hk_admin','hk_senior_supervisor','supervisor','opm_sv'].includes(role)){ const _m=fvCairoMin(), _win=(_m>=465&&_m<=615)||(_m>=885&&_m<=1035); if(_win||!(S.hkZones&&S.hkZones.length)||_now0-(S._hkAt||0)>900000||S._hkDay!==S.today){ await loadZoneData(); await loadWorkerCounts(); S._hkAt=Date.now(); S._hkDay=S.today; } }
   if(['admin','opm','hk_manager','hk_admin','opm_sv'].includes(role)) await loadOpmReviews();
+  if(SITE==='zec' && ['admin','hk_admin'].includes(role)) await loadHkSub();
   /* المشرف والمشرف الأول: تعليقات مشرف OPM على مهام النهارده وامبارح بس (استعلام صغير) */
   if(['supervisor','hk_senior_supervisor'].includes(role)){ try{ const r=await sb.from('opm_reviews').select('id,kind,ref_id,date,status,note,decided_by_name,decided_at').in('kind',['task','task_missed']).eq('status','returned').gte('date',taskDateAgo(1)); if(!r.error) S.opmReviews=r.data||[]; }catch(e){} }
   if(role==='admin'||role==='opm') await loadLabor();

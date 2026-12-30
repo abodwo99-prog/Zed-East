@@ -2177,7 +2177,7 @@ function fvOpenScanner(opt){
       <div class="fv-foot"><button class="primary-btn" id="fv-shot" disabled style="width:100%;justify-content:center;margin-bottom:8px;font-size:17px;padding:14px;background:#4a5568;opacity:.7;">📸 تصوير</button><button class="primary-btn" id="fv-fin" style="width:100%;justify-content:center;" disabled>${esc(opt.finishLabel||'تم')}</button></div>`;
     document.body.appendChild(ov);
     const $=s=>ov.querySelector(s), video=$('#fv-video'), msg=$('#fv-msg'), fin=$('#fv-fin'), shot=$('#fv-shot'), wrap=$('.fv-vwrap'), frameEl=$('#fv-frame');
-    let ready=false, busy=false, inLoop=false;
+    let ready=false, busy=false, inLoop=false, dupMsg="", dupUntil=0;
     const setReady=v=>{ ready=!!v; const on=ready&&!busy; shot.disabled=!on; shot.style.background=on?'#2e9e5b':'#4a5568'; shot.style.opacity=on?'1':'.7'; };
     // الإطار: المربع اللي لازم الوجه يبقى جواه — أي وجه برّاه أو بعيد (صغير) بيتتجاهل
     const frameRect=()=>{ const W=wrap.clientWidth, H=wrap.clientHeight, s=Math.min(W,H)*.72; return { x:(W-s)/2, y:(H-s)/2, s }; };
@@ -2257,7 +2257,8 @@ function fvOpenScanner(opt){
                 else { const big=dets.slice().sort((a,b)=>b.box.width-a.box.width)[0]; msg.textContent=big?(hint[judge(big.box)]||'حط وجهك جوا الإطار'):'حط وجهك جوا الإطار وقرّب شوية'; }
               } else {
                 frameEl.classList.toggle('ok',good.length>0); setReady(good.length>0);
-                if(good.length) msg.textContent=`✅ ${good.length>1?good.length+' وجوه':'الوجه'} جوا الإطار — دوس 📸 تصوير (اتسجّل ${faces.length}${(opt&&opt.seed&&opt.seed.length)?' · مسجّل قبل كده '+opt.seed.length:''})`;
+                if(good.length && Date.now()<dupUntil) msg.textContent=dupMsg;   // نسيب رسالة التكرار شوية بدل ما ترجع تقول ✅ وتلخبط
+                else if(good.length) msg.textContent=`✅ ${good.length>1?good.length+' وجوه':'الوجه'} جوا الإطار — دوس 📸 تصوير (اتسجّل ${faces.length}${(opt&&opt.seed&&opt.seed.length)?' · مسجّل قبل كده '+opt.seed.length:''})`;
                 else { const big=dets.slice().sort((a,b)=>b.box.width-a.box.width)[0]; msg.textContent=big?(hint[judge(big.box)]||'حط وجه العامل جوا الإطار'):(lum<80?'💡 الإضاءة مش كفاية — زوّدها لتصوير أدق':'حط وجه العامل جوا الإطار (واحد واحد)'); }
               }
             }
@@ -2277,12 +2278,13 @@ function fvOpenScanner(opt){
           } else {
             for(const d of good){
               const e=Array.from(d.descriptor).map(x=>Math.round(x*1000)/1000);
-              if(faces.some(f=>fvDist(f.e,e)<FV_DEDUP) || ((opt&&opt.seed)||[]).some(f=>fvDist(f.e,e)<FV_DEDUP)){ dup++; continue; }
+              const di=faces.findIndex(f=>fvDist(f.e,e)<FV_DEDUP), ds=((opt&&opt.seed)||[]).some(f=>fvDist(f.e,e)<FV_DEDUP);
+              if(di>=0 || ds){ dup++; dupMsg=di>=0? `⚠️ الوجه ده اتصوّر قبل كده — هو وجه رقم ${faces.length-di} من اللي اتصوّروا (شوفه في الصور تحت). حط عامل تاني جوا الإطار` : '⚠️ الوجه ده مسجّل قبل كده من تصوير سابق. حط عامل تاني جوا الإطار'; dupUntil=Date.now()+6000; continue; }
               faces.push({ e, t:fvCrop(video,d.detection.box), g:(d.gender==='male'?'m':d.gender==='female'?'f':null) }); added++;
             }
           }
           if(added){ refresh(); fvBeep(); try{ navigator.vibrate&&navigator.vibrate(60); }catch(e){} frameEl.style.transition='none'; frameEl.style.background='rgba(61,220,132,.35)'; setTimeout(()=>{ frameEl.style.background=''; },180); }
-          else msg.textContent=dup?'⚠️ الوجه ده اتصوّر قبل كده':'الوجه مش واضح — قرّب شوية وثبّت الموبايل وجرّب تاني';
+          else msg.textContent=dup?dupMsg:'الوجه مش واضح — قرّب شوية وثبّت الموبايل وجرّب تاني';
         }catch(e){ msg.textContent='حصل خطأ في التصوير — جرّب تاني'; }
         busy=false;
       };

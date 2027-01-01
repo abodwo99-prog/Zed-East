@@ -6507,18 +6507,38 @@ function opmLeaveCard(){
     const on=opmSvOnLeave(u.id); const lv=(S.opmLeave||[]).find(l=>l.user_id===u.id && l.from_date<=S.today && (!l.to_date||l.to_date>=S.today));
     return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);">
       <b style="min-width:120px;">${esc(u.full_name||u.email)}</b>
-      ${on?`<span class="badge postponed"><span class="dot"></span>في إجازة${lv&&lv.to_date?' لحد '+esc(lv.to_date):''}</span><button class="ghost-btn" data-lv-end="${u.id}">إنهاء الإجازة</button>`
-          :`<span class="badge done"><span class="dot"></span>شغّال</span><label style="font-size:12px;color:var(--text-dim);">لحد تاريخ (اختياري)</label><input type="date" data-lv-to="${u.id}" style="padding:5px 8px;border:1px solid var(--line);border-radius:7px;"><button class="primary-btn" data-lv-start="${u.id}">بدء إجازة</button>`}
+      ${on?`<span class="badge postponed"><span class="dot"></span>في إجازة${lv&&lv.to_date?' لحد '+esc(lv.to_date):''}</span><button class="ghost-btn" data-lv-end="${u.id}">إنهاء الإجازة (من النهاردة)</button>
+          <span style="flex-basis:100%;"></span><label style="font-size:12px;color:var(--text-dim);">تاريخ العودة</label><input type="date" data-lv-toedit="${u.id}" value="${esc((lv&&lv.to_date)||'')}" style="padding:5px 8px;border:1px solid var(--line);border-radius:7px;"><button class="ghost-btn" data-lv-edit="${u.id}">تعديل تاريخ العودة</button><button class="ghost-btn danger" data-lv-del="${lv?lv.id:''}">إلغاء الإجازة</button>`
+          :`<span class="badge done"><span class="dot"></span>شغّال</span><label style="font-size:12px;color:var(--text-dim);">من</label><input type="date" data-lv-from="${u.id}" value="${S.today}" style="padding:5px 8px;border:1px solid var(--line);border-radius:7px;"><label style="font-size:12px;color:var(--text-dim);">لحد تاريخ (اختياري)</label><input type="date" data-lv-to="${u.id}" style="padding:5px 8px;border:1px solid var(--line);border-radius:7px;"><button class="primary-btn" data-lv-start="${u.id}">بدء إجازة</button>`}
     </div>`; }).join('');
-  return `<div class="card" style="padding:12px 14px;margin-bottom:12px;"><div style="font-weight:900;margin-bottom:2px;">🌴 إجازة مشرف OPM</div><div style="font-size:12px;color:var(--text-dim);line-height:1.8;">وهو في إجازة: اعتماداته بتقف ومبتطلعش له ولا ليك ولا للـ OPM. (لو في أكتر من مشرف، بتقف لما كلهم يبقوا في إجازة.)</div>${rows}</div>`;
+  const nm=id=>{ const u=(S.users||[]).find(x=>x.id===id); return u?(u.full_name||u.email):''; };
+  const fut=(S.opmLeave||[]).filter(l=>l.from_date>S.today).sort((a,b)=>a.from_date.localeCompare(b.from_date));
+  const futHtml=fut.length? `<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px;font-size:12.5px;"><b>إجازات جاية:</b>${fut.map(l=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:5px 0;"><span>${esc(nm(l.user_id))} — من ${esc(l.from_date)}${l.to_date?' لحد '+esc(l.to_date):''}</span><button class="ghost-btn danger" data-lv-del="${l.id}">إلغاء</button></div>`).join('')}</div>`:'';
+  return `<div class="card" style="padding:12px 14px;margin-bottom:12px;"><div style="font-weight:900;margin-bottom:2px;">🌴 إجازة مشرف OPM</div><div style="font-size:12px;color:var(--text-dim);line-height:1.8;">وهو في إجازة: اعتماداته بتقف ومبتطلعش له ولا ليك ولا للـ OPM. (لو في أكتر من مشرف، بتقف لما كلهم يبقوا في إجازة.)</div>${rows}${futHtml}</div>`;
 }
 async function opmLeaveAct(kind, userId){
+  if(kind==='del'){
+    if(!userId) return; if(!confirm('إلغاء الإجازة دي بالكامل؟')) return;
+    const {error}=await sb.from('opm_sv_leave').delete().eq('id',userId);
+    if(error){ toast('تعذّر الإلغاء: '+error.message,false); return; }
+    await loadOpmLeave(); render(); toast('اتلغت الإجازة',true); return;
+  }
+  if(kind==='edit'){
+    const v=(document.querySelector(`[data-lv-toedit="${userId}"]`)||{}).value||null;
+    const rows=(S.opmLeave||[]).filter(l=>l.user_id===userId && l.from_date<=S.today && (!l.to_date||l.to_date>=S.today));
+    if(v && rows.some(l=>v<l.from_date)){ toast('تاريخ العودة قبل بداية الإجازة',false); return; }
+    for(const l of rows){ const {error}=await sb.from('opm_sv_leave').update({ to_date:v }).eq('id',l.id); if(error){ toast('تعذّر التعديل: '+error.message,false); return; } }
+    await loadOpmLeave(); render(); toast(v?'اتعدّل تاريخ العودة':'الإجازة بقت مفتوحة بدون تاريخ عودة',true); return;
+  }
   const cairo=S.today; const y=new Date(cairo+'T00:00:00'); y.setDate(y.getDate()-1); const yest=dateStr(y);
   try{
     if(kind==='start'){
       const to=(document.querySelector(`[data-lv-to="${userId}"]`)||{}).value||null;
-      const {error}=await sb.from('opm_sv_leave').insert({ id:uid('lv'), user_id:userId, from_date:cairo, to_date:to||null, created_by:S.session.user.id });
-      if(error) throw error; toast('اتفعّلت الإجازة — الاعتمادات وقفت');
+      const from=(document.querySelector(`[data-lv-from="${userId}"]`)||{}).value||cairo;
+      if(from<cairo){ toast('مينفعش تبدأ إجازة بتاريخ فات',false); return; }
+      if(to && to<from){ toast('تاريخ العودة قبل بداية الإجازة',false); return; }
+      const {error}=await sb.from('opm_sv_leave').insert({ id:uid('lv'), user_id:userId, from_date:from, to_date:to||null, created_by:S.session.user.id });
+      if(error) throw error; toast(from>cairo?'اتسجّلت الإجازة من '+from:'اتفعّلت الإجازة — الاعتمادات وقفت');
     } else {
       const rows=(S.opmLeave||[]).filter(l=>l.user_id===userId && l.from_date<=cairo && (!l.to_date||l.to_date>=cairo));
       for(const l of rows){ const {error}=await sb.from('opm_sv_leave').update({ to_date: yest<l.from_date? l.from_date : yest }).eq('id',l.id); if(error) throw error; }
@@ -6575,6 +6595,8 @@ function bindOpmLog(){
   if(S.profile&&['admin','opm'].includes(S.profile.role)&&!S._opmLeaveLoaded){ S._opmLeaveLoaded=true; loadOpmLeave().then(()=>{ if(S.tab==='opmlog') render(); }); }
   document.querySelectorAll('[data-lv-start]').forEach(b=>b.onclick=()=>opmLeaveAct('start',b.dataset.lvStart));
   document.querySelectorAll('[data-lv-end]').forEach(b=>b.onclick=()=>opmLeaveAct('end',b.dataset.lvEnd));
+  document.querySelectorAll('[data-lv-edit]').forEach(b=>b.onclick=()=>opmLeaveAct('edit',b.dataset.lvEdit));
+  document.querySelectorAll('[data-lv-del]').forEach(b=>b.onclick=()=>opmLeaveAct('del',b.dataset.lvDel));
   if(g('opl-days')) g('opl-days').onchange=()=>{ L.days=+g('opl-days').value||7; L.loaded=false; L.err=''; render(); };
   if(g('opl-sv')) g('opl-sv').onchange=()=>{ L.sv=g('opl-sv').value; render(); };
   if(g('opl-reload')) g('opl-reload').onclick=()=>{ L.loaded=false; L.err=''; render(); };
